@@ -10,7 +10,7 @@ import dev.slne.surf.api.core.util.toObjectSet
 import dev.slne.surf.api.paper.event.register
 import dev.slne.surf.api.paper.hook.papi.SurfPaperPAPIHook
 import dev.slne.surf.api.paper.packet.SurfPaperPacketApi
-import dev.slne.surf.core.api.common.SurfCoreApi
+import dev.slne.surf.core.api.SurfCoreApi
 import dev.slne.surf.core.api.paper.util.surfPlayer
 import dev.slne.surf.npc.api.SurfNpcApi
 import dev.slne.surf.npc.api.dsl.npc
@@ -121,8 +121,7 @@ class PaperMain : SuspendingJavaPlugin() {
                 joinCooldown.put(event.player.uniqueId, Unit)
 
                 plugin.launch {
-                    val surfPlayer = event.player.surfPlayer
-                    val result = SurfCoreApi.sendPlayerAwaiting(surfPlayer, surfServer)
+                    val result = event.player.surfPlayer.send(surfServer)
 
                     if (!result.isSuccessful()) {
                         event.player.sendText {

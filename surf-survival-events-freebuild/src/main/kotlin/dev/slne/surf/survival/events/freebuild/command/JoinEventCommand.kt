@@ -4,7 +4,7 @@ import com.github.shynixn.mccoroutine.folia.launch
 import dev.jorel.commandapi.kotlindsl.commandTree
 import dev.slne.surf.api.core.messages.adventure.sendText
 import dev.slne.surf.api.paper.command.executors.playerExecutorSuspend
-import dev.slne.surf.core.api.common.SurfCoreApi
+import dev.slne.surf.core.api.SurfCoreApi
 import dev.slne.surf.core.api.paper.util.surfPlayer
 import dev.slne.surf.survival.events.freebuild.config.FreebuildPartConfig
 import dev.slne.surf.survival.events.freebuild.joinCooldown
@@ -44,8 +44,7 @@ fun joinEventCommand() = commandTree("survivalevents") {
         joinCooldown.put(player.uniqueId, Unit)
 
         plugin.launch {
-            val surfPlayer = player.surfPlayer
-            val result = SurfCoreApi.sendPlayerAwaiting(surfPlayer, surfServer)
+            val result = player.surfPlayer.send(surfServer)
 
             if (!result.isSuccessful()) {
                 player.sendText {

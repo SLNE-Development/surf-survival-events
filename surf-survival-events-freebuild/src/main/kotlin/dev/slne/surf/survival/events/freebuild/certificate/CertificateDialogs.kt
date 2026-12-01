@@ -8,7 +8,7 @@ import dev.slne.surf.api.core.messages.adventure.sendText
 import dev.slne.surf.api.paper.dialog.base
 import dev.slne.surf.api.paper.dialog.dialog
 import dev.slne.surf.api.paper.dialog.type
-import dev.slne.surf.core.api.common.SurfCoreApi
+import dev.slne.surf.core.api.SurfCoreApi
 import dev.slne.surf.survival.events.freebuild.config.FreebuildPartConfig
 import dev.slne.surf.survival.events.freebuild.permission.PermissionList
 import dev.slne.surf.survival.events.freebuild.plugin
@@ -175,7 +175,7 @@ object CertificateDialogs {
             async {
                 semaphore.withPermit {
                     val name = try {
-                        SurfCoreApi.getOfflinePlayer(participant.uuid)?.lastKnownName
+                        SurfCoreApi.player(participant.uuid).lastKnownName()
                     } catch (exception: CancellationException) {
                         throw exception
                     } catch (exception: Exception) {
