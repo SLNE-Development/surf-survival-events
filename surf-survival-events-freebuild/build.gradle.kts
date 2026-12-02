@@ -1,3 +1,4 @@
+import dev.slne.surf.api.gradle.util.registerRequired
 import dev.slne.surf.api.gradle.util.registerSoft
 
 plugins {
@@ -10,15 +11,17 @@ surfPaperPluginApi {
     foliaSupported(true)
 
     withSurfNpc()
-    withCorePaper()
 
     authors.addAll("red")
 
     serverDependencies {
+        registerRequired("surf-core-paper")
         registerSoft("surf-hud-paper")
     }
 }
 
 dependencies {
+    compileOnly(libs.surf.core.api.paper)
+    testImplementation(libs.surf.core.api.paper)
     compileOnly("dev.slne.surf.hud:surf-hud-api:1.0.1")
 }
