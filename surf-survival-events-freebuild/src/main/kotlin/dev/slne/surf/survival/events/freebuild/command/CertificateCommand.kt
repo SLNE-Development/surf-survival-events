@@ -13,8 +13,8 @@ import dev.slne.surf.api.core.command.args.awaitingOrNull
 import dev.slne.surf.api.core.messages.adventure.sendText
 import dev.slne.surf.api.core.messages.builder.SurfComponentBuilder
 import dev.slne.surf.api.paper.command.executors.playerExecutorSuspend
-import dev.slne.surf.core.api.common.player.SurfPlayer
-import dev.slne.surf.core.api.paper.command.argument.surfOfflinePlayerArgument
+import dev.slne.surf.core.api.paper.command.argument.offlinePlayerArgument
+import dev.slne.surf.core.api.player.SurfPlayer
 import dev.slne.surf.survival.events.freebuild.certificate.CertificateCopies
 import dev.slne.surf.survival.events.freebuild.certificate.CertificateDates
 import dev.slne.surf.survival.events.freebuild.certificate.CertificateDelivery
@@ -42,7 +42,7 @@ fun certificateCommand() = commandTree("certificate") {
     }
 
     literalArgument("give") {
-        surfOfflinePlayerArgument("player") {
+        offlinePlayerArgument("player") {
             stringArgument("date") {
                 replaceSuggestions(ArgumentSuggestions.stringCollection<CommandSender> {
                     CertificateSuggestions.dates(CertificateService.allCertificates(), LocalDate.now())
@@ -66,7 +66,7 @@ fun certificateCommand() = commandTree("certificate") {
     literalArgument("copy") {
         withPermission(PermissionList.COMMAND_CERTIFICATE_COPY)
 
-        surfOfflinePlayerArgument("player") {
+        offlinePlayerArgument("player") {
             playerExecutorSuspend { player, args ->
                 copy(player, args, eventName = null)
             }
@@ -88,7 +88,7 @@ fun certificateCommand() = commandTree("certificate") {
 
 private suspend fun give(player: Player, args: CommandArguments, date: String, eventName: String) {
     val target = args.awaitingOrNull<SurfPlayer?>("player")
-    val targetName = target?.lastKnownName
+    val targetName = target?.lastKnownName()
 
     if (target == null || targetName == null) {
         player.sendText {
@@ -193,7 +193,7 @@ private suspend fun copy(player: Player, args: CommandArguments, eventName: Stri
     }
 
     val certificates = CertificateService.certificatesOf(target.uuid)
-    val ownerName = target.lastKnownName ?: certificates.firstOrNull()?.playerName ?: args.getRaw("player").orEmpty()
+    val ownerName = target.lastKnownName() ?:certificates.firstOrNull()?.playerName ?: args.getRaw("player").orEmpty()
     val matches = if (eventName == null) certificates else CertificateSuggestions.forEvent(certificates, eventName)
 
     when {
