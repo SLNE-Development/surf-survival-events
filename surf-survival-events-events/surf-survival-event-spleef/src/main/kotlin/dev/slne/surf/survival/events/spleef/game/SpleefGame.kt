@@ -8,11 +8,14 @@ import dev.slne.surf.survival.events.base.game.GameStopReason
 import dev.slne.surf.survival.events.base.game.ParticipantRole
 import dev.slne.surf.survival.events.base.game.PlayerRemoveReason
 import dev.slne.surf.survival.events.base.game.RunningJoinPolicy
+import dev.slne.surf.survival.events.base.game.RunningJoinResult
 import dev.slne.surf.survival.events.base.service.GameService
 import dev.slne.surf.survival.events.spleef.plugin
-import dev.slne.surf.survival.events.spleef.scoreboard.addToSpleefScoreboard
-import dev.slne.surf.survival.events.spleef.scoreboard.removeFromSpleefScoreboard
 import dev.slne.surf.survival.events.spleef.service.SpleefService
+import dev.slne.surf.survival.events.spleef.sidebar.addToSpleefSidebar
+import dev.slne.surf.survival.events.spleef.sidebar.closeSpleefSidebar
+import dev.slne.surf.survival.events.spleef.sidebar.openSpleefSidebar
+import dev.slne.surf.survival.events.spleef.sidebar.removeFromSpleefSidebar
 import org.bukkit.Difficulty
 import org.bukkit.GameRules
 import org.bukkit.World
@@ -33,11 +36,11 @@ class SpleefGame : GameHandler {
         get() = GameOptions(
             minPlayersToStart = 1,
             mode = EventGameMode.ELIMINATION,
-            runningJoinPolicy = RunningJoinPolicy.RESERVE
+            runningJoinPolicy = RunningJoinPolicy.CUSTOM
         )
 
     override fun customizeEventWorld(world: World) {
-        world.setGameRule(GameRules.PVP, true)
+        world.setGameRule(GameRules.PVP, false)
         world.setGameRule(GameRules.FALL_DAMAGE, false)
         world.setGameRule(GameRules.BLOCK_DROPS, false)
         world.setGameRule(GameRules.SPAWN_MOBS, false)
@@ -59,12 +62,22 @@ class SpleefGame : GameHandler {
     override suspend fun onStarted() {
         SpleefService.onSessionStarted()
 
-        context.onlineEventPlayers.forEach { it.addToSpleefScoreboard() }
+        openSpleefSidebar()
+        context.onlineEventPlayers.forEach { it.addToSpleefSidebar() }
 
         plugin.logger.info(
             "Starting ${context.key.displayName} in ${context.eventWorldName}: " +
                     "players=${context.activePlayerCount}"
         )
+    }
+
+    context(context: GameContext)
+    override suspend fun onRunningJoin(player: Player): RunningJoinResult {
+        return if (SpleefService.isExcluded(player.uniqueId)) {
+            RunningJoinResult.JOINED_AS_SPECTATOR
+        } else {
+            RunningJoinResult.JOINED_AS_RESERVE
+        }
     }
 
     context(context: GameContext)
@@ -78,7 +91,7 @@ class SpleefGame : GameHandler {
 
     context(context: GameContext)
     private fun onLateJoin(player: Player) {
-        player.addToSpleefScoreboard()
+        player.addToSpleefSidebar()
         SpleefService.sendToWaitingArea(player)
     }
 
@@ -90,15 +103,15 @@ class SpleefGame : GameHandler {
         reason: PlayerRemoveReason
     ) {
         SpleefService.onParticipantRemoved(uuid, player, reason)
-        player?.removeFromSpleefScoreboard()
+        player?.removeFromSpleefSidebar()
     }
 
     context(context: GameContext)
     override suspend fun onStop(reason: GameStopReason) {
+        closeSpleefSidebar()
         SpleefService.onSessionStopped()
 
         context.onlineEventPlayers.forEach { player ->
-            player.removeFromSpleefScoreboard()
             GameService.teleportToServerLobby(player)
         }
 

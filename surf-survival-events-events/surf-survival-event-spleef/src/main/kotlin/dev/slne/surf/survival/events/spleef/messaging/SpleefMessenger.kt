@@ -55,7 +55,7 @@ object SpleefMessenger {
         recipients.forEach { player ->
             player.showTitle {
                 title { text("LOS!", NamedTextColor.GREEN) }
-                subtitle { info("Abbauen und PvP sind an") }
+                subtitle { info("Abbauen und Schneebälle sind an") }
                 times {
                     fadeIn(0)
                     stay(30)
@@ -68,6 +68,14 @@ object SpleefMessenger {
                 volume(0.7f)
                 pitch(1f)
             }
+        }
+    }
+
+    fun playSnowballHit(shooter: Player) {
+        shooter.playSound(true) {
+            type(Sound.ENTITY_ARROW_HIT_PLAYER)
+            volume(0.5f)
+            pitch(1.2f)
         }
     }
 

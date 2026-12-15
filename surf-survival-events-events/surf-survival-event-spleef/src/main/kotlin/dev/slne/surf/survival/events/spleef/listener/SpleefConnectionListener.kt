@@ -2,7 +2,6 @@ package dev.slne.surf.survival.events.spleef.listener
 
 import dev.slne.surf.survival.events.spleef.command.util.ArenaSelection
 import dev.slne.surf.survival.events.spleef.command.util.ArenaSelectionFeedback
-import dev.slne.surf.survival.events.spleef.scoreboard.removeFromSpleefScoreboard
 import dev.slne.surf.survival.events.spleef.service.SpleefService
 import org.bukkit.entity.Player
 import org.bukkit.event.EventHandler
@@ -27,6 +26,5 @@ object SpleefConnectionListener : Listener {
     private fun cleanup(player: Player) {
         ArenaSelection.disable(player.uniqueId)
         ArenaSelectionFeedback.stop(player.uniqueId)
-        player.removeFromSpleefScoreboard()
     }
 }

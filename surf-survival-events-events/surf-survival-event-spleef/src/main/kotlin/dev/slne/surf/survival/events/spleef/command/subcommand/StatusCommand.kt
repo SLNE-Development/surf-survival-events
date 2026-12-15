@@ -5,6 +5,8 @@ import dev.jorel.commandapi.kotlindsl.anyExecutor
 import dev.jorel.commandapi.kotlindsl.subcommand
 import dev.slne.surf.api.core.messages.adventure.sendText
 import dev.slne.surf.survival.events.base.service.GameService
+import dev.slne.surf.survival.events.spleef.command.util.readableHeight
+import dev.slne.surf.survival.events.spleef.config.SpleefConfig
 import dev.slne.surf.survival.events.spleef.game.SpleefGame
 import dev.slne.surf.survival.events.spleef.service.SpleefService
 import dev.slne.surf.survival.events.spleef.service.SpleefState
@@ -45,6 +47,16 @@ fun CommandAPICommand.statusCommand() = subcommand("status") {
                 SpleefState.FINISHED -> variableValue("Runde $round beendet")
             }
 
+            val excludedNames = SpleefService.excludedPlayers().map(SpleefService::nameOf)
+            appendNewline()
+            info("Ausgeschlossen:")
+            appendSpace()
+            if (excludedNames.isEmpty()) {
+                variableValue("niemand")
+            } else {
+                variableValue(excludedNames.joinToString(", "))
+            }
+
             appendNewline()
             info("Konfiguration:")
             SpleefService.configChecks().forEach { check ->
@@ -54,6 +66,18 @@ fun CommandAPICommand.statusCommand() = subcommand("status") {
                 spacer(":")
                 appendSpace()
                 if (check.configured) success("OK") else error("NICHT GESETZT")
+            }
+
+            val gameplay = SpleefConfig.getConfig().gameplay
+            appendNewline()
+            spacer("- ")
+            variableValue("Todeshöhe")
+            spacer(":")
+            appendSpace()
+            if (gameplay.deathHeightEnabled) {
+                variableValue("unter Y ${readableHeight(gameplay.deathHeight)}")
+            } else {
+                info("aus")
             }
         }
     }

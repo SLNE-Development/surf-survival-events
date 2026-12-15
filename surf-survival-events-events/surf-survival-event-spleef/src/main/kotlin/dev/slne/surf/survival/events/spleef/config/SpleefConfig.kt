@@ -49,8 +49,20 @@ data class SpleefConfig(
         @PositiveNumber
         var killCreditSeconds: Int = 10,
 
-        @param:Comment("Sekunden, die der Gewinner nach Rundenende noch in der Arena bleibt, bevor er zurück in den Wartebereich kommt.")
+        @param:Comment("Schneebälle, die ein Spieler pro abgebautem Schneeblock bekommt.")
         @PositiveNumber
-        var winnerReturnDelaySeconds: Int = 5
+        var snowballsPerBlock: Int = 1,
+
+        @param:Comment("Maximale Anzahl Schneebälle, die ein Spieler gleichzeitig im Inventar haben kann.")
+        @PositiveNumber
+        var maxSnowballs: Int = 16,
+
+        @param:Comment("Stärke des Rückstoßes, wenn ein Spieler von einem Schneeball getroffen wird.")
+        @PositiveNumber
+        var snowballKnockbackStrength: Double = 0.5,
+
+        @param:Comment("Sekunden nach Rundenende, bis alle Spieler der Runde zurück in den Wartebereich kommen und ihren normalen Spielmodus zurückbekommen.")
+        @PositiveNumber
+        var roundEndReturnDelaySeconds: Int = 5
     )
 }

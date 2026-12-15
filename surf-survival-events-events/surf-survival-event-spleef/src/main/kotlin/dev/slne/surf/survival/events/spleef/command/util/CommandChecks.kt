@@ -34,3 +34,5 @@ fun Player.requireSpleefWorld(): Boolean {
 }
 
 fun GamePosition.readable(): String = "%.1f, %.1f, %.1f".format(Locale.ROOT, x, y, z)
+
+fun readableHeight(y: Double): String = "%.1f".format(Locale.ROOT, y)

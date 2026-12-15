@@ -1,60 +1,75 @@
-package dev.slne.surf.survival.events.spleef.scoreboard
+package dev.slne.surf.survival.events.spleef.sidebar
 
 import dev.slne.surf.api.core.font.toSmallCaps
 import dev.slne.surf.api.core.messages.adventure.buildText
-import dev.slne.surf.api.paper.scoreboard.SurfAutoUpdatableScoreboard
-import dev.slne.surf.api.paper.scoreboard.SurfScoreboardBuilder
+import dev.slne.surf.api.paper.sidebar.SurfAutoUpdatingSidebar
+import dev.slne.surf.api.paper.sidebar.autoUpdatingSidebar
 import dev.slne.surf.survival.events.spleef.messaging.formatDuration
+import dev.slne.surf.survival.events.spleef.plugin
 import dev.slne.surf.survival.events.spleef.service.SpleefService
 import dev.slne.surf.survival.events.spleef.service.SpleefState
 import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.format.NamedTextColor
 import net.kyori.adventure.text.format.TextDecoration
 import org.bukkit.entity.Player
-import java.util.UUID
-import java.util.concurrent.ConcurrentHashMap
+import kotlin.time.Duration.Companion.milliseconds
 
-private val activeScoreboards = ConcurrentHashMap<UUID, SurfAutoUpdatableScoreboard>()
 private const val TOP_COUNT = 3
-private const val SCOREBOARD_MAX_LINES = 15
+private const val SIDEBAR_MAX_LINES = 15
+private val UPDATE_INTERVAL = 250.milliseconds
 
-fun Player.addToSpleefScoreboard() {
-    removeFromSpleefScoreboard()
+private val sidebarLock = Any()
+private var sidebar: SurfAutoUpdatingSidebar? = null
 
-    val scoreboard = createSpleefScoreboard(this)
-    scoreboard.enable()
-    scoreboard.addViewer(this)
-
-    activeScoreboards[this.uniqueId] = scoreboard
+fun openSpleefSidebar() {
+    val previous = synchronized(sidebarLock) {
+        val old = sidebar
+        sidebar = createSpleefSidebar()
+        old
+    }
+    previous?.close()
 }
 
-fun Player.removeFromSpleefScoreboard() {
-    val scoreboard = activeScoreboards.remove(this.uniqueId) ?: return
-
-    scoreboard.removeViewer(this)
-    scoreboard.disable()
+fun closeSpleefSidebar() {
+    val previous = synchronized(sidebarLock) {
+        val old = sidebar
+        sidebar = null
+        old
+    }
+    previous?.close()
 }
 
-private fun createSpleefScoreboard(selfPlayer: Player): SurfAutoUpdatableScoreboard {
-    val builder = SurfScoreboardBuilder.builder(
-        buildText {
-            primary("Spleef".toSmallCaps(), TextDecoration.BOLD)
-        }
-    ).maxLines(SCOREBOARD_MAX_LINES)
+fun Player.addToSpleefSidebar() {
+    synchronized(sidebarLock) {
+        sidebar?.addViewer(this)
+    }
+}
 
-    builder.addUpdatableLine { roundLine() }
-    builder.addUpdatableLine { phaseLine() }
-    builder.addUpdatableLine { aliveLine() }
-    builder.addUpdatableLine { selfStatusLine(selfPlayer) }
-    builder.addUpdatableLine { selfTimeLine(selfPlayer) }
-    builder.addEmptyLine()
-    builder.addLine(topHeaderLine())
+fun Player.removeFromSpleefSidebar() {
+    synchronized(sidebarLock) {
+        sidebar?.removeViewer(this)
+    }
+}
 
-    repeat(TOP_COUNT) { index ->
-        builder.addUpdatableLine { topLine(index) }
+private fun createSpleefSidebar(): SurfAutoUpdatingSidebar = autoUpdatingSidebar(plugin) {
+    maxLines = SIDEBAR_MAX_LINES
+    updateInterval = UPDATE_INTERVAL
+
+    buildTitle {
+        primary("Spleef".toSmallCaps(), TextDecoration.BOLD)
     }
 
-    return builder.buildAutoUpdatable()
+    sharedLine { roundLine() }
+    sharedLine { phaseLine() }
+    sharedLine { aliveLine() }
+    line { viewer -> selfStatusLine(viewer) }
+    line { viewer -> selfTimeLine(viewer) }
+    emptyLine()
+    line(topHeaderLine())
+
+    repeat(TOP_COUNT) { index ->
+        sharedLine { topLine(index) }
+    }
 }
 
 private fun roundLine(): Component = buildText {
@@ -85,8 +100,8 @@ private fun aliveLine(): Component = buildText {
     variableValue(SpleefService.rosterSize().toString())
 }
 
-private fun selfStatusLine(selfPlayer: Player): Component {
-    val uuid = selfPlayer.uniqueId
+private fun selfStatusLine(viewer: Player): Component {
+    val uuid = viewer.uniqueId
     val placement = SpleefService.placementOf(uuid)
     val wonLastRound = SpleefService.state() == SpleefState.FINISHED &&
             SpleefService.lastRoundResult()?.winner == uuid
@@ -108,8 +123,8 @@ private fun selfStatusLine(selfPlayer: Player): Component {
     }
 }
 
-private fun selfTimeLine(selfPlayer: Player): Component = buildText {
-    val millis = SpleefService.survivalMillisOf(selfPlayer.uniqueId)
+private fun selfTimeLine(viewer: Player): Component = buildText {
+    val millis = SpleefService.survivalMillisOf(viewer.uniqueId)
 
     primary("Zeit:".toSmallCaps())
     appendSpace()

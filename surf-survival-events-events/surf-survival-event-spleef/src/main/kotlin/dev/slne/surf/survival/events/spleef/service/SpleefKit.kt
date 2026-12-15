@@ -15,6 +15,7 @@ import org.bukkit.persistence.PersistentDataType
 object SpleefKit {
 
     private val shovelKey = NamespacedKey(plugin, "spleef_shovel")
+    private val snowballKey = NamespacedKey(plugin, "spleef_snowball")
 
     private fun createShovel(): ItemStack = buildItem(Material.NETHERITE_SHOVEL) {
         displayName { primary("Spleef-Schaufel") }
@@ -30,20 +31,38 @@ object SpleefKit {
         }
     }
 
+    private fun createSnowballs(amount: Int): ItemStack = buildItem(Material.SNOWBALL) {
+        editPersistentDataContainer {
+            it.set(snowballKey, PersistentDataType.BOOLEAN, true)
+        }
+    }.asQuantity(amount)
+
     fun equip(player: Player) {
         player.inventory.clear()
         player.inventory.setItem(0, createShovel())
         player.inventory.heldItemSlot = 0
     }
 
-    fun isShovel(item: ItemStack?): Boolean {
-        return item?.persistentDataContainer?.has(shovelKey) == true
+    fun grantSnowballs(player: Player) {
+        val gameplay = SpleefConfig.getConfig().gameplay
+        val held = player.inventory.contents
+            .filterNotNull()
+            .filter { it.persistentDataContainer.has(snowballKey) }
+            .sumOf { it.amount }
+
+        val amount = minOf(gameplay.snowballsPerBlock, gameplay.maxSnowballs - held)
+        if (amount <= 0) return
+
+        player.inventory.addItem(createSnowballs(amount))
     }
 
-    fun removeShovels(player: Player) {
+    fun removeKitItems(player: Player) {
         val inventory = player.inventory
         inventory.contents.forEachIndexed { slot, item ->
-            if (isShovel(item)) inventory.setItem(slot, null)
+            val container = item?.persistentDataContainer ?: return@forEachIndexed
+            if (container.has(shovelKey) || container.has(snowballKey)) {
+                inventory.setItem(slot, null)
+            }
         }
     }
 }

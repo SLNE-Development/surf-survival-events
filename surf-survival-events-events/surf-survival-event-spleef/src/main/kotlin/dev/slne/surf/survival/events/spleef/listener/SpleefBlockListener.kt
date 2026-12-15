@@ -3,9 +3,11 @@ package dev.slne.surf.survival.events.spleef.listener
 import dev.slne.surf.api.paper.event.cancel
 import dev.slne.surf.survival.events.spleef.command.util.ArenaSelection
 import dev.slne.surf.survival.events.spleef.service.SpleefArena
+import dev.slne.surf.survival.events.spleef.service.SpleefKit
 import dev.slne.surf.survival.events.spleef.service.SpleefService
 import dev.slne.surf.survival.events.spleef.service.isSpleefEventPlayer
 import org.bukkit.GameMode
+import org.bukkit.Material
 import org.bukkit.event.EventHandler
 import org.bukkit.event.EventPriority
 import org.bukkit.event.Listener
@@ -43,6 +45,10 @@ object SpleefBlockListener : Listener {
         if (!SpleefArena.isBreakable(event.block)) return
 
         SpleefArena.track(event.block)
+
+        if (event.block.type == Material.SNOW_BLOCK) {
+            SpleefKit.grantSnowballs(player)
+        }
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)

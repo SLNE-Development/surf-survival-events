@@ -34,3 +34,15 @@ enum class StartRoundResult {
     CONFIG_INCOMPLETE,
     NO_PLAYERS
 }
+
+enum class ExcludeResult {
+    EXCLUDED,
+    ALREADY_EXCLUDED,
+    ROUND_PREPARING
+}
+
+enum class IncludeResult {
+    INCLUDED,
+    ALREADY_PLAYING,
+    FAILED
+}

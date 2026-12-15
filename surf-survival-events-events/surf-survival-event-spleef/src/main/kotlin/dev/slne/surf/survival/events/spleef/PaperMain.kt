@@ -14,6 +14,7 @@ import dev.slne.surf.survival.events.spleef.listener.SpleefConnectionListener
 import dev.slne.surf.survival.events.spleef.listener.SpleefDamageListener
 import dev.slne.surf.survival.events.spleef.listener.SpleefMovementListener
 import dev.slne.surf.survival.events.spleef.listener.SpleefRestrictionListener
+import dev.slne.surf.survival.events.spleef.listener.SpleefSnowballListener
 import org.bukkit.plugin.java.JavaPlugin
 
 val plugin get() = JavaPlugin.getPlugin(PaperMain::class.java)
@@ -31,6 +32,7 @@ class PaperMain : SuspendingJavaPlugin() {
         SpleefDamageListener.register()
         SpleefMovementListener.register()
         SpleefRestrictionListener.register()
+        SpleefSnowballListener.register()
 
         GameRegistry.register(SpleefGame.KEY, SpleefGame())
     }
