@@ -3,8 +3,11 @@ package dev.slne.surf.survival.events.spleef.messaging
 import dev.slne.surf.api.core.messages.adventure.playSound
 import dev.slne.surf.api.core.messages.adventure.sendText
 import dev.slne.surf.api.core.messages.adventure.showTitle
+import dev.slne.surf.api.core.messages.builder.SurfComponentBuilder
 import dev.slne.surf.survival.events.spleef.service.RoundResult
 import dev.slne.surf.survival.events.spleef.service.RoundStanding
+import dev.slne.surf.survival.events.spleef.service.SpleefMode
+import dev.slne.surf.survival.events.spleef.service.SpleefTeam
 import net.kyori.adventure.text.format.NamedTextColor
 import org.bukkit.Color
 import org.bukkit.FireworkEffect
@@ -12,14 +15,15 @@ import org.bukkit.Sound
 import org.bukkit.entity.EntityType
 import org.bukkit.entity.Firework
 import org.bukkit.entity.Player
+import java.util.UUID
 
 object SpleefMessenger {
 
-    fun broadcastRoundStart(recipients: Collection<Player>, roundNumber: Int, playerCount: Int) {
+    fun broadcastRoundStart(recipients: Collection<Player>, roundNumber: Int, playerCount: Int, mode: SpleefMode) {
         recipients.forEach { viewer ->
             viewer.sendText {
                 appendInfoPrefix()
-                info("Runde")
+                info(if (mode == SpleefMode.TEAMS) "Team-Runde" else "Runde")
                 appendSpace()
                 variableValue(roundNumber.toString())
                 appendSpace()
@@ -32,10 +36,35 @@ object SpleefMessenger {
         }
     }
 
-    fun broadcastCountdown(recipients: Collection<Player>, secondsRemaining: Int) {
+    fun broadcastTeams(recipients: Collection<Player>, lineup: Map<SpleefTeam, List<String>>) {
+        recipients.forEach { viewer ->
+            viewer.sendText {
+                appendInfoPrefix()
+                info("Die Teams:")
+                lineup.forEach { (team, names) ->
+                    appendNewline()
+                    spacer("- ")
+                    text("Team ${team.displayName}", team.textColor)
+                    spacer(": ")
+                    variableValue(names.joinToString(", "))
+                }
+            }
+        }
+    }
+
+    fun broadcastCountdown(recipients: Collection<Player>, secondsRemaining: Int, teams: Map<UUID, SpleefTeam>) {
         recipients.forEach { player ->
+            val team = teams[player.uniqueId]
+
             player.showTitle {
                 title { text(secondsRemaining.toString(), NamedTextColor.GOLD) }
+                if (team != null) {
+                    subtitle {
+                        info("Du bist in")
+                        appendSpace()
+                        text("Team ${team.displayName}", team.textColor)
+                    }
+                }
                 times {
                     fadeIn(0)
                     stay(20)
@@ -89,16 +118,21 @@ object SpleefMessenger {
         }
     }
 
-    fun broadcastElimination(recipients: Collection<Player>, standing: RoundStanding, killerName: String?) {
+    fun broadcastElimination(
+        recipients: Collection<Player>,
+        standing: RoundStanding,
+        killerName: String?,
+        killerTeam: SpleefTeam?
+    ) {
         recipients.forEach { viewer ->
             viewer.sendText {
                 appendErrorPrefix()
-                variableValue(standing.name)
+                spleefPlayerName(standing.name, standing.team)
                 appendSpace()
                 if (killerName != null) {
                     error("wurde von")
                     appendSpace()
-                    variableValue(killerName)
+                    spleefPlayerName(killerName, killerTeam)
                     appendSpace()
                     error("ausgeschaltet!")
                 } else {
@@ -127,12 +161,19 @@ object SpleefMessenger {
 
     fun broadcastRoundResult(recipients: Collection<Player>, result: RoundResult) {
         val winnerName = result.winnerName
+        val winningTeam = result.winningTeam
 
         recipients.forEach { player ->
             player.showTitle {
-                title { text(winnerName ?: "Runde vorbei", NamedTextColor.GOLD) }
+                title {
+                    when {
+                        winningTeam != null -> text("Team ${winningTeam.displayName}", winningTeam.textColor)
+                        winnerName != null -> text(winnerName, NamedTextColor.GOLD)
+                        else -> text("Runde vorbei", NamedTextColor.GOLD)
+                    }
+                }
                 subtitle {
-                    if (winnerName != null) info("gewinnt Runde ${result.roundNumber}!")
+                    if (winningTeam != null || winnerName != null) info("gewinnt Runde ${result.roundNumber}!")
                 }
                 times {
                     fadeIn(5)
@@ -144,11 +185,21 @@ object SpleefMessenger {
             player.sendText {
                 appendSuccessPrefix()
                 success("Runde ${result.roundNumber} ist vorbei.")
+                if (winningTeam != null) {
+                    appendNewline()
+                    info("Gewinner:")
+                    appendSpace()
+                    text("Team ${winningTeam.displayName}", winningTeam.textColor)
+                    appendSpace()
+                    spacer("(")
+                    variableValue(result.winnerNames.joinToString(", "))
+                    spacer(")")
+                }
                 result.standings.take(3).forEach { standing ->
                     appendNewline()
                     variableValue("#${standing.placement}")
                     appendSpace()
-                    variableValue(standing.name)
+                    spleefPlayerName(standing.name, standing.team)
                     appendSpace()
                     spacer("(")
                     variableValue(formatDuration(standing.survivalMillis))
@@ -188,6 +239,14 @@ object SpleefMessenger {
                 error("Die Runde wurde abgebrochen und zählt nicht.")
             }
         }
+    }
+}
+
+fun SurfComponentBuilder.spleefPlayerName(name: String, team: SpleefTeam?) {
+    if (team == null) {
+        variableValue(name)
+    } else {
+        text(name, team.textColor)
     }
 }
 

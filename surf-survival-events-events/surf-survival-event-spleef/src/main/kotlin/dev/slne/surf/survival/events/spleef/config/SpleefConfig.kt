@@ -49,6 +49,10 @@ data class SpleefConfig(
         @PositiveNumber
         var killCreditSeconds: Int = 10,
 
+        @param:Comment("Anzahl der Teams bei /spleef start teams (2 bis 4). Die Spieler werden zufällig und gleichmäßig verteilt.")
+        @PositiveNumber
+        var teamCount: Int = 2,
+
         @param:Comment("Schneebälle, die ein Spieler pro abgebautem Schneeblock bekommt.")
         @PositiveNumber
         var snowballsPerBlock: Int = 1,

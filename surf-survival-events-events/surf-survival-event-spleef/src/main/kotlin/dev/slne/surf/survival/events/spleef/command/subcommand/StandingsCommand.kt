@@ -9,8 +9,10 @@ import dev.slne.surf.api.core.messages.adventure.buildText
 import dev.slne.surf.api.core.messages.adventure.sendText
 import dev.slne.surf.api.core.messages.pagination.Pagination
 import dev.slne.surf.survival.events.spleef.messaging.formatDuration
+import dev.slne.surf.survival.events.spleef.messaging.spleefPlayerName
 import dev.slne.surf.survival.events.spleef.service.OverallStanding
 import dev.slne.surf.survival.events.spleef.service.RoundStanding
+import dev.slne.surf.survival.events.spleef.service.SpleefMode
 import dev.slne.surf.survival.events.spleef.service.SpleefService
 import org.bukkit.command.CommandSender
 
@@ -87,6 +89,7 @@ private fun showLastRound(sender: CommandSender, page: Int) {
     val pagination = Pagination<RoundStanding> {
         title {
             primary("Runde ${result.roundNumber}")
+            if (result.mode == SpleefMode.TEAMS) spacer(" · ${result.mode.displayName}")
             spacer(" (${result.standings.size})")
         }
 
@@ -94,7 +97,7 @@ private fun showLastRound(sender: CommandSender, page: Int) {
             buildText {
                 variableValue("#${standing.placement}")
                 appendSpace()
-                variableValue(standing.name)
+                spleefPlayerName(standing.name, standing.team)
                 appendSpace()
                 spacer("(")
                 variableValue(formatDuration(standing.survivalMillis))

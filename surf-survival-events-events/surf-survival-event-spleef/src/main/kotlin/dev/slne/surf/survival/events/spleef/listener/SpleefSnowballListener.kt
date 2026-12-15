@@ -27,6 +27,7 @@ object SpleefSnowballListener : Listener {
 
         if (!SpleefService.isAliveInRunningRound(shooterId)) return
         if (!SpleefService.isAliveInRunningRound(target.uniqueId)) return
+        if (SpleefService.areTeammates(shooterId, target.uniqueId)) return
 
         SpleefService.recordAttack(target.uniqueId, shooterId)
         knockBack(target, snowball.velocity)

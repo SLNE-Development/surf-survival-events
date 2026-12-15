@@ -2,10 +2,12 @@ package dev.slne.surf.survival.events.spleef.sidebar
 
 import dev.slne.surf.api.core.font.toSmallCaps
 import dev.slne.surf.api.core.messages.adventure.buildText
+import dev.slne.surf.api.paper.sidebar.SidebarLine
 import dev.slne.surf.api.paper.sidebar.SurfAutoUpdatingSidebar
 import dev.slne.surf.api.paper.sidebar.autoUpdatingSidebar
 import dev.slne.surf.survival.events.spleef.messaging.formatDuration
 import dev.slne.surf.survival.events.spleef.plugin
+import dev.slne.surf.survival.events.spleef.service.SpleefMode
 import dev.slne.surf.survival.events.spleef.service.SpleefService
 import dev.slne.surf.survival.events.spleef.service.SpleefState
 import net.kyori.adventure.text.Component
@@ -62,6 +64,7 @@ private fun createSpleefSidebar(): SurfAutoUpdatingSidebar = autoUpdatingSidebar
     sharedLine { roundLine() }
     sharedLine { phaseLine() }
     sharedLine { aliveLine() }
+    lines { viewer -> selfTeamLines(viewer) }
     line { viewer -> selfStatusLine(viewer) }
     line { viewer -> selfTimeLine(viewer) }
     emptyLine()
@@ -78,6 +81,10 @@ private fun roundLine(): Component = buildText {
     primary("Runde:".toSmallCaps())
     appendSpace()
     variableValue(if (round > 0) round.toString() else "-")
+    if (round > 0 && SpleefService.mode() == SpleefMode.TEAMS) {
+        spacer(" · ")
+        info(SpleefMode.TEAMS.displayName)
+    }
 }
 
 private fun phaseLine(): Component = buildText {
@@ -93,18 +100,43 @@ private fun phaseLine(): Component = buildText {
 }
 
 private fun aliveLine(): Component = buildText {
+    val teamCounts = SpleefService.aliveTeamCounts()
+
     primary("Lebend:".toSmallCaps())
     appendSpace()
-    variableValue(SpleefService.aliveCount().toString())
-    spacer("/")
-    variableValue(SpleefService.rosterSize().toString())
+
+    if (teamCounts.isEmpty()) {
+        variableValue(SpleefService.aliveCount().toString())
+        spacer("/")
+        variableValue(SpleefService.rosterSize().toString())
+        return@buildText
+    }
+
+    teamCounts.entries.forEachIndexed { index, (team, count) ->
+        if (index > 0) spacer(" · ")
+        text("${team.displayName} $count", team.textColor)
+    }
+}
+
+private fun selfTeamLines(viewer: Player): List<SidebarLine> {
+    val team = SpleefService.teamOf(viewer.uniqueId) ?: return emptyList()
+
+    return listOf(
+        SidebarLine(
+            buildText {
+                primary("Team:".toSmallCaps())
+                appendSpace()
+                text(team.displayName, team.textColor)
+            }
+        )
+    )
 }
 
 private fun selfStatusLine(viewer: Player): Component {
     val uuid = viewer.uniqueId
     val placement = SpleefService.placementOf(uuid)
     val wonLastRound = SpleefService.state() == SpleefState.FINISHED &&
-            SpleefService.lastRoundResult()?.winner == uuid
+            SpleefService.lastRoundResult()?.winners?.contains(uuid) == true
 
     return buildText {
         primary("Status:".toSmallCaps())
