@@ -58,17 +58,18 @@ private fun createSpleefSidebar(): SurfAutoUpdatingSidebar = autoUpdatingSidebar
     updateInterval = UPDATE_INTERVAL
 
     buildTitle {
-        primary("Spleef".toSmallCaps(), TextDecoration.BOLD)
+        primary("Frostfall".toSmallCaps(), TextDecoration.BOLD)
     }
 
     sharedLine { roundLine() }
+    sharedLine { modeLine() }
     sharedLine { phaseLine() }
     sharedLine { aliveLine() }
     lines { viewer -> selfTeamLines(viewer) }
     line { viewer -> selfStatusLine(viewer) }
     line { viewer -> selfTimeLine(viewer) }
     emptyLine()
-    line(topHeaderLine())
+    sharedLine { topHeaderLine() }
 
     repeat(TOP_COUNT) { index ->
         sharedLine { topLine(index) }
@@ -81,7 +82,19 @@ private fun roundLine(): Component = buildText {
     primary("Runde:".toSmallCaps())
     appendSpace()
     variableValue(if (round > 0) round.toString() else "-")
-    if (round > 0 && SpleefService.mode() == SpleefMode.TEAMS) {
+}
+
+private fun modeLine(): Component = buildText {
+    primary("Modus:".toSmallCaps())
+    appendSpace()
+
+    if (SpleefService.roundNumber() == 0) {
+        variableValue("-")
+        return@buildText
+    }
+
+    variableValue(SpleefService.variant().displayName)
+    if (SpleefService.mode() == SpleefMode.TEAMS) {
         spacer(" · ")
         info(SpleefMode.TEAMS.displayName)
     }
@@ -164,11 +177,11 @@ private fun selfTimeLine(viewer: Player): Component = buildText {
 }
 
 private fun topHeaderLine(): Component = buildText {
-    gold("Gesamt Top $TOP_COUNT".toSmallCaps(), TextDecoration.BOLD)
+    gold("${SpleefService.variant().displayName} Top $TOP_COUNT".toSmallCaps(), TextDecoration.BOLD)
 }
 
 private fun topLine(index: Int): Component {
-    val standing = SpleefService.overallStandings().getOrNull(index)
+    val standing = SpleefService.overallStandings(SpleefService.variant()).getOrNull(index)
 
     return buildText {
         variableValue("#${index + 1}")

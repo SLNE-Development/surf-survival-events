@@ -25,10 +25,10 @@ object SpleefMovementListener : Listener {
         }
 
         if (!event.hasChangedBlock()) return
-
-        val gameplay = SpleefConfig.getConfig().gameplay
-        if (!gameplay.deathHeightEnabled || to.y >= gameplay.deathHeight) return
         if (!SpleefService.isAliveInRunningRound(player.uniqueId)) return
+
+        val arena = SpleefConfig.getConfig().arenaOf(SpleefService.variant())
+        if (!arena.deathHeightEnabled || to.y >= arena.deathHeight) return
 
         val spleefContext = currentSpleefContext() ?: return
         context(spleefContext) {

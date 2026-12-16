@@ -12,6 +12,7 @@ data class RoundStanding(
 
 data class RoundResult(
     val roundNumber: Int,
+    val variant: SpleefVariant,
     val mode: SpleefMode,
     val winner: UUID?,
     val winningTeam: SpleefTeam?,

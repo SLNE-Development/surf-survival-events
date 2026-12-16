@@ -42,7 +42,7 @@ object SpleefSnowballListener : Listener {
         direction.y = 0.0
         if (direction.lengthSquared() < 1.0E-6) return
 
-        val strength = SpleefConfig.getConfig().gameplay.snowballKnockbackStrength
+        val strength = SpleefConfig.getConfig().spleef.snowballKnockbackStrength
         val push = direction.normalize().multiply(strength)
         target.velocity = Vector(push.x, KNOCKBACK_LIFT, push.z)
     }

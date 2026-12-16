@@ -10,6 +10,7 @@ import dev.slne.surf.survival.events.spleef.config.SpleefConfig
 import dev.slne.surf.survival.events.spleef.game.SpleefGame
 import dev.slne.surf.survival.events.spleef.service.SpleefService
 import dev.slne.surf.survival.events.spleef.service.SpleefState
+import dev.slne.surf.survival.events.spleef.service.SpleefVariant
 import dev.slne.surf.survival.events.spleef.utils.PermissionList
 
 fun CommandAPICommand.statusCommand() = subcommand("status") {
@@ -19,10 +20,11 @@ fun CommandAPICommand.statusCommand() = subcommand("status") {
         val active = GameService.isActiveGame(SpleefGame.KEY)
         val state = SpleefService.state()
         val round = SpleefService.roundNumber()
+        val variant = SpleefService.variant()
 
         sender.sendText {
             appendInfoPrefix()
-            primary("Spleef Status")
+            primary("Frostfall Status")
 
             appendNewline()
             info("Session:")
@@ -46,6 +48,10 @@ fun CommandAPICommand.statusCommand() = subcommand("status") {
 
                 SpleefState.FINISHED -> variableValue("Runde $round beendet")
             }
+            if (round > 0 && state != SpleefState.IDLE) {
+                spacer(" · ")
+                variableValue(variant.displayName)
+            }
 
             val excludedNames = SpleefService.excludedPlayers().map(SpleefService::nameOf)
             appendNewline()
@@ -58,26 +64,43 @@ fun CommandAPICommand.statusCommand() = subcommand("status") {
             }
 
             appendNewline()
-            info("Konfiguration:")
-            SpleefService.configChecks().forEach { check ->
+            info("Zuschauer-Spawn:")
+            appendSpace()
+            if (SpleefService.isSpectatorSpawnSet()) success("OK") else error("NICHT GESETZT")
+
+            SpleefVariant.entries.forEach { configVariant ->
+                appendNewline()
+                info("${configVariant.displayName}:")
+                appendSpace()
+                if (SpleefService.isReady(configVariant)) success("BEREIT") else error("NICHT BEREIT")
+
+                SpleefService.configChecks(configVariant).forEach { check ->
+                    appendNewline()
+                    spacer("- ")
+                    variableValue(check.label)
+                    spacer(":")
+                    appendSpace()
+                    if (check.configured) success("OK") else error("NICHT GESETZT")
+                }
+
+                val arena = SpleefConfig.getConfig().arenaOf(configVariant)
                 appendNewline()
                 spacer("- ")
-                variableValue(check.label)
+                variableValue("Spawns")
                 spacer(":")
                 appendSpace()
-                if (check.configured) success("OK") else error("NICHT GESETZT")
-            }
+                info("zufällig + ${arena.spawns.size} fest, mind. ${readableHeight(arena.minSpawnDistance)} Blöcke Abstand")
 
-            val gameplay = SpleefConfig.getConfig().gameplay
-            appendNewline()
-            spacer("- ")
-            variableValue("Todeshöhe")
-            spacer(":")
-            appendSpace()
-            if (gameplay.deathHeightEnabled) {
-                variableValue("unter Y ${readableHeight(gameplay.deathHeight)}")
-            } else {
-                info("aus")
+                appendNewline()
+                spacer("- ")
+                variableValue("Todeshöhe")
+                spacer(":")
+                appendSpace()
+                if (arena.deathHeightEnabled) {
+                    variableValue("unter Y ${readableHeight(arena.deathHeight)}")
+                } else {
+                    info("aus")
+                }
             }
         }
     }

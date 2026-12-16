@@ -5,7 +5,7 @@ import dev.slne.surf.api.paper.event.register
 import dev.slne.surf.survival.events.base.game.GameRegistry
 import dev.slne.surf.survival.events.base.game.GameStopReason
 import dev.slne.surf.survival.events.base.service.GameService
-import dev.slne.surf.survival.events.spleef.command.spleefCommand
+import dev.slne.surf.survival.events.spleef.command.frostfallCommand
 import dev.slne.surf.survival.events.spleef.config.SpleefConfig
 import dev.slne.surf.survival.events.spleef.game.SpleefGame
 import dev.slne.surf.survival.events.spleef.listener.ArenaSelectionListener
@@ -25,7 +25,7 @@ class PaperMain : SuspendingJavaPlugin() {
     }
 
     override suspend fun onEnableAsync() {
-        spleefCommand()
+        frostfallCommand()
         ArenaSelectionListener.register()
         SpleefBlockListener.register()
         SpleefConnectionListener.register()

@@ -1,26 +1,29 @@
 package dev.slne.surf.survival.events.spleef.command.util
 
+import dev.slne.surf.survival.events.spleef.service.SpleefVariant
 import org.bukkit.Location
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
 object ArenaSelection {
-    private val activePlayers: MutableSet<UUID> = ConcurrentHashMap.newKeySet()
+    private val activeTargets = ConcurrentHashMap<UUID, SpleefVariant>()
     private val pendingPos1 = ConcurrentHashMap<UUID, Location>()
 
-    fun isActive(uuid: UUID): Boolean = uuid in activePlayers
+    fun isActive(uuid: UUID): Boolean = activeTargets.containsKey(uuid)
 
-    fun toggle(uuid: UUID): Boolean {
+    fun targetOf(uuid: UUID): SpleefVariant? = activeTargets[uuid]
+
+    fun toggle(uuid: UUID, variant: SpleefVariant): Boolean {
         pendingPos1.remove(uuid)
 
-        if (activePlayers.remove(uuid)) return false
+        if (activeTargets.remove(uuid, variant)) return false
 
-        activePlayers.add(uuid)
+        activeTargets[uuid] = variant
         return true
     }
 
     fun disable(uuid: UUID) {
-        activePlayers.remove(uuid)
+        activeTargets.remove(uuid)
         pendingPos1.remove(uuid)
     }
 

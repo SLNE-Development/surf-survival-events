@@ -14,7 +14,7 @@ fun CommandSender.requireActiveSpleef(): Boolean {
 
     sendText {
         appendErrorPrefix()
-        error("Spleef ist nicht aktiv. Starte das Event zuerst mit /survivalevents start spleef.")
+        error("Frostfall ist nicht aktiv. Starte das Event zuerst mit /survivalevents start spleef.")
     }
     return false
 }

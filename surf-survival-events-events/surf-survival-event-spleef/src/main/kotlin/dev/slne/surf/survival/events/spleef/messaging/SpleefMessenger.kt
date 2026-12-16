@@ -8,6 +8,7 @@ import dev.slne.surf.survival.events.spleef.service.RoundResult
 import dev.slne.surf.survival.events.spleef.service.RoundStanding
 import dev.slne.surf.survival.events.spleef.service.SpleefMode
 import dev.slne.surf.survival.events.spleef.service.SpleefTeam
+import dev.slne.surf.survival.events.spleef.service.SpleefVariant
 import net.kyori.adventure.text.format.NamedTextColor
 import org.bukkit.Color
 import org.bukkit.FireworkEffect
@@ -19,13 +20,23 @@ import java.util.UUID
 
 object SpleefMessenger {
 
-    fun broadcastRoundStart(recipients: Collection<Player>, roundNumber: Int, playerCount: Int, mode: SpleefMode) {
+    fun broadcastRoundStart(
+        recipients: Collection<Player>,
+        roundNumber: Int,
+        playerCount: Int,
+        variant: SpleefVariant,
+        mode: SpleefMode
+    ) {
         recipients.forEach { viewer ->
             viewer.sendText {
                 appendInfoPrefix()
                 info(if (mode == SpleefMode.TEAMS) "Team-Runde" else "Runde")
                 appendSpace()
                 variableValue(roundNumber.toString())
+                appendSpace()
+                spacer("(")
+                variableValue(variant.displayName)
+                spacer(")")
                 appendSpace()
                 info("startet mit")
                 appendSpace()
@@ -80,11 +91,16 @@ object SpleefMessenger {
         }
     }
 
-    fun broadcastGo(recipients: Collection<Player>) {
+    fun broadcastGo(recipients: Collection<Player>, variant: SpleefVariant) {
         recipients.forEach { player ->
             player.showTitle {
                 title { text("LOS!", NamedTextColor.GREEN) }
-                subtitle { info("Abbauen und Schneebälle sind an") }
+                subtitle {
+                    when (variant) {
+                        SpleefVariant.SPLEEF -> info("Abbauen und Schneebälle sind an")
+                        SpleefVariant.BRITTLE_ICE -> info("Bleib in Bewegung, das Eis bricht!")
+                    }
+                }
                 times {
                     fadeIn(0)
                     stay(30)
@@ -232,11 +248,15 @@ object SpleefMessenger {
         }
     }
 
-    fun broadcastRoundAborted(recipients: Collection<Player>) {
+    fun broadcastRoundAborted(recipients: Collection<Player>, reason: String? = null) {
         recipients.forEach { viewer ->
             viewer.sendText {
                 appendErrorPrefix()
                 error("Die Runde wurde abgebrochen und zählt nicht.")
+                if (reason != null) {
+                    appendSpace()
+                    error(reason)
+                }
             }
         }
     }

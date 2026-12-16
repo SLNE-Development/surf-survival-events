@@ -6,14 +6,16 @@ import dev.jorel.commandapi.kotlindsl.multiLiteralArgument
 import dev.jorel.commandapi.kotlindsl.subcommand
 import dev.slne.surf.api.core.messages.adventure.sendText
 import dev.slne.surf.survival.events.base.service.GameService
+import dev.slne.surf.survival.events.spleef.command.ROOT_COMMAND
 import dev.slne.surf.survival.events.spleef.command.util.requireActiveSpleef
 import dev.slne.surf.survival.events.spleef.game.SpleefGame
 import dev.slne.surf.survival.events.spleef.service.SpleefMode
 import dev.slne.surf.survival.events.spleef.service.SpleefService
+import dev.slne.surf.survival.events.spleef.service.SpleefVariant
 import dev.slne.surf.survival.events.spleef.service.StartRoundResult
 import dev.slne.surf.survival.events.spleef.utils.PermissionList
 
-fun CommandAPICommand.startCommand() = subcommand("start") {
+fun CommandAPICommand.startCommand(variant: SpleefVariant) = subcommand("start") {
     withPermission(PermissionList.COMMAND_COMMUNITY_MANAGER)
     multiLiteralArgument("mode", "solo", "teams", optional = true)
 
@@ -23,23 +25,29 @@ fun CommandAPICommand.startCommand() = subcommand("start") {
         val mode = if (args["mode"] == "teams") SpleefMode.TEAMS else SpleefMode.SOLO
 
         val result = GameService.withGameContext(SpleefGame.KEY) {
-            SpleefService.startRound(mode)
+            SpleefService.startRound(variant, mode)
         }
 
         when (result) {
             StartRoundResult.STARTED -> sender.sendText {
                 appendSuccessPrefix()
-                success(if (mode == SpleefMode.TEAMS) "Die Team-Runde wird vorbereitet..." else "Die Runde wird vorbereitet...")
+                success("Die")
+                appendSpace()
+                variableValue(variant.displayName)
+                appendSpace()
+                success(if (mode == SpleefMode.TEAMS) "Team-Runde wird vorbereitet..." else "Runde wird vorbereitet...")
             }
 
             StartRoundResult.ALREADY_RUNNING -> sender.sendText {
                 appendErrorPrefix()
-                error("Es läuft bereits eine Runde. Brich sie mit /spleef stop ab.")
+                error("Es läuft bereits eine Runde. Brich sie mit /$ROOT_COMMAND stop ab.")
             }
 
             StartRoundResult.CONFIG_INCOMPLETE -> sender.sendText {
                 appendErrorPrefix()
-                error("Die Konfiguration ist unvollständig. Siehe /spleef status.")
+                variableValue(variant.displayName)
+                appendSpace()
+                error("ist noch nicht fertig eingerichtet. Siehe /$ROOT_COMMAND status.")
             }
 
             StartRoundResult.NO_PLAYERS -> sender.sendText {

@@ -32,13 +32,13 @@ fun CommandAPICommand.excludeCommand() = subcommand("exclude") {
                     appendSuccessPrefix()
                     variableValue(target.name)
                     appendSpace()
-                    success("spielt bei Spleef nicht mehr mit und schaut nur zu.")
+                    success("spielt bei Frostfall nicht mehr mit und schaut nur zu.")
                 }
 
                 if (sender !== target) {
                     target.sendText {
                         appendInfoPrefix()
-                        info("Du spielst bei Spleef vorerst nicht mit und schaust nur zu.")
+                        info("Du spielst bei Frostfall vorerst nicht mit und schaust nur zu.")
                     }
                 }
             }

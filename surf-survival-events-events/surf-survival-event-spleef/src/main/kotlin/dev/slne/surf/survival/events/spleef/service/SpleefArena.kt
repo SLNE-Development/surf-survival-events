@@ -12,51 +12,67 @@ import org.bukkit.Material
 import org.bukkit.World
 import org.bukkit.block.Block
 import org.bukkit.block.data.BlockData
+import org.bukkit.util.BoundingBox
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
 
 object SpleefArena {
 
     private val worldKey by lazy { GameWorldService.worldKeyFor(SpleefGame.KEY) }
 
     private val brokenBlocks = ConcurrentHashMap<TrackedBlock, BlockData>()
+    private val generation = AtomicLong()
 
-    @Volatile
-    private var breakableCache: Pair<List<String>, Set<Material>> = emptyList<String>() to emptySet()
+    private val breakableCache = MaterialCache()
+    private val decayCache = MaterialCache()
 
-    fun isConfigured(): Boolean = SpleefConfig.getConfig().arena.volume > 0.0
+    fun area(variant: SpleefVariant): BoundingBox = SpleefConfig.getConfig().arenaOf(variant).area
+
+    fun isConfigured(variant: SpleefVariant): Boolean = area(variant).volume > 0.0
 
     fun isArenaWorld(world: World): Boolean = world.key == worldKey
 
     fun worldName(): String = worldKey.asString()
 
-    fun contains(x: Double, z: Double): Boolean {
-        val arena = SpleefConfig.getConfig().arena
-        return x >= arena.minX && x < arena.maxX + 1.0 &&
-                z >= arena.minZ && z < arena.maxZ + 1.0
+    fun contains(variant: SpleefVariant, x: Double, z: Double): Boolean {
+        val area = area(variant)
+        return x >= area.minX && x < area.maxX + 1.0 &&
+                z >= area.minZ && z < area.maxZ + 1.0
+    }
+
+    fun isInsideAnyArena(block: Block): Boolean {
+        if (!isArenaWorld(block.world)) return false
+        return SpleefVariant.entries.any {
+            isConfigured(it) && contains(it, block.x.toDouble(), block.z.toDouble())
+        }
     }
 
     fun isBreakable(block: Block): Boolean {
         return isArenaWorld(block.world) &&
-                contains(block.x.toDouble(), block.z.toDouble()) &&
+                contains(SpleefVariant.SPLEEF, block.x.toDouble(), block.z.toDouble()) &&
                 block.type in breakableMaterials()
     }
 
-    fun breakableMaterials(): Set<Material> {
-        val names = SpleefConfig.getConfig().gameplay.breakableBlocks
-        val cached = breakableCache
-        if (cached.first === names) return cached.second
-
-        val resolved = names.mapNotNull { Material.matchMaterial(it) }.filter { it.isBlock }.toSet()
-        breakableCache = names to resolved
-        return resolved
+    fun isDecayable(block: Block): Boolean {
+        return isArenaWorld(block.world) &&
+                contains(SpleefVariant.BRITTLE_ICE, block.x.toDouble(), block.z.toDouble()) &&
+                block.type in decayMaterials()
     }
 
-    fun track(block: Block) {
-        brokenBlocks.putIfAbsent(TrackedBlock(block.world.uid, block.x, block.y, block.z), block.blockData)
+    fun breakableMaterials(): Set<Material> = breakableCache.resolve(SpleefConfig.getConfig().spleef.breakableBlocks)
+
+    fun decayMaterials(): Set<Material> = decayCache.resolve(SpleefConfig.getConfig().brittleIce.decayBlocks)
+
+    fun track(block: Block): Boolean {
+        return brokenBlocks.putIfAbsent(TrackedBlock(block.world.uid, block.x, block.y, block.z), block.blockData) == null
     }
+
+    fun generation(): Long = generation.get()
 
     suspend fun restore() {
+        generation.incrementAndGet()
+
         val pending = brokenBlocks.keys.mapNotNull { key -> brokenBlocks.remove(key)?.let { key to it } }
         if (pending.isEmpty()) return
 
@@ -72,6 +88,20 @@ object SpleefArena {
                         }
                     }
                 }
+        }
+    }
+
+    private class MaterialCache {
+        @Volatile
+        private var cached: Pair<List<String>, Set<Material>> = emptyList<String>() to emptySet()
+
+        fun resolve(names: List<String>): Set<Material> {
+            val current = cached
+            if (current.first === names) return current.second
+
+            val resolved = names.mapNotNull { Material.matchMaterial(it) }.filter { it.isBlock }.toSet()
+            cached = names to resolved
+            return resolved
         }
     }
 

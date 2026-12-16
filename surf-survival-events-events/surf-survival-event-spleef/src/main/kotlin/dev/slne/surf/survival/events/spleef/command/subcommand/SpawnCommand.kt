@@ -11,9 +11,10 @@ import dev.slne.surf.survival.events.base.util.toGamePosition
 import dev.slne.surf.survival.events.spleef.command.util.readable
 import dev.slne.surf.survival.events.spleef.command.util.requireSpleefWorld
 import dev.slne.surf.survival.events.spleef.config.SpleefConfig
+import dev.slne.surf.survival.events.spleef.service.SpleefVariant
 import dev.slne.surf.survival.events.spleef.utils.PermissionList
 
-fun CommandAPICommand.spawnCommand() = subcommand("spawn") {
+fun CommandAPICommand.spawnCommand(variant: SpleefVariant) = subcommand("spawn") {
     withPermission(PermissionList.COMMAND_COMMUNITY_MANAGER)
 
     subcommand("add") {
@@ -21,15 +22,13 @@ fun CommandAPICommand.spawnCommand() = subcommand("spawn") {
             if (!player.requireSpleefWorld()) return@playerExecutor
 
             val position = player.location.toGamePosition()
-            SpleefConfig.edit {
-                spawns = spawns + position
-            }
+            SpleefConfig.editArena(variant) { it.copy(spawns = it.spawns + position) }
 
             player.sendText {
                 appendSuccessPrefix()
-                success("Spawnpunkt")
+                success("${variant.displayName}-Spawnpunkt")
                 appendSpace()
-                variableValue("#${SpleefConfig.getConfig().spawns.size}")
+                variableValue("#${spawnsOf(variant).size}")
                 appendSpace()
                 success("gesetzt:")
                 appendSpace()
@@ -44,10 +43,10 @@ fun CommandAPICommand.spawnCommand() = subcommand("spawn") {
         anyExecutor { sender, args ->
             val number: Int by args
 
-            if (number > SpleefConfig.getConfig().spawns.size) {
+            if (number > spawnsOf(variant).size) {
                 sender.sendText {
                     appendErrorPrefix()
-                    error("Es gibt keinen Spawnpunkt")
+                    error("Es gibt keinen ${variant.displayName}-Spawnpunkt")
                     appendSpace()
                     variableValue("#$number")
                     error(".")
@@ -55,13 +54,13 @@ fun CommandAPICommand.spawnCommand() = subcommand("spawn") {
                 return@anyExecutor
             }
 
-            SpleefConfig.edit {
-                spawns = spawns.filterIndexed { index, _ -> index != number - 1 }
+            SpleefConfig.editArena(variant) { arena ->
+                arena.copy(spawns = arena.spawns.filterIndexed { index, _ -> index != number - 1 })
             }
 
             sender.sendText {
                 appendSuccessPrefix()
-                success("Spawnpunkt")
+                success("${variant.displayName}-Spawnpunkt")
                 appendSpace()
                 variableValue("#$number")
                 appendSpace()
@@ -72,19 +71,19 @@ fun CommandAPICommand.spawnCommand() = subcommand("spawn") {
 
     subcommand("list") {
         anyExecutor { sender, _ ->
-            val spawns = SpleefConfig.getConfig().spawns
+            val spawns = spawnsOf(variant)
 
             if (spawns.isEmpty()) {
                 sender.sendText {
                     appendInfoPrefix()
-                    info("Es sind noch keine Spawnpunkte gesetzt.")
+                    info("Für ${variant.displayName} sind noch keine Spawnpunkte gesetzt.")
                 }
                 return@anyExecutor
             }
 
             sender.sendText {
                 appendInfoPrefix()
-                primary("Spawnpunkte")
+                primary("${variant.displayName}-Spawnpunkte")
                 spacer(" (${spawns.size})")
                 spawns.forEachIndexed { index, position ->
                     appendNewline()
@@ -98,14 +97,14 @@ fun CommandAPICommand.spawnCommand() = subcommand("spawn") {
 
     subcommand("clear") {
         anyExecutor { sender, _ ->
-            SpleefConfig.edit {
-                spawns = emptyList()
-            }
+            SpleefConfig.editArena(variant) { it.copy(spawns = emptyList()) }
 
             sender.sendText {
                 appendSuccessPrefix()
-                success("Alle Spawnpunkte wurden entfernt.")
+                success("Alle ${variant.displayName}-Spawnpunkte wurden entfernt.")
             }
         }
     }
 }
+
+private fun spawnsOf(variant: SpleefVariant) = SpleefConfig.getConfig().arenaOf(variant).spawns

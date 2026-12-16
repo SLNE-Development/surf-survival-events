@@ -32,7 +32,7 @@ fun CommandAPICommand.includeCommand() = subcommand("include") {
                 if (sender !== target) {
                     target.sendText {
                         appendInfoPrefix()
-                        info("Du spielst ab der nächsten Spleef-Runde wieder mit.")
+                        info("Du spielst ab der nächsten Frostfall-Runde wieder mit.")
                     }
                 }
             }

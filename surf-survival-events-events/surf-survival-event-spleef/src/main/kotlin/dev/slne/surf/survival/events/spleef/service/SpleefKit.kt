@@ -25,7 +25,7 @@ object SpleefKit {
         displayName { primary("Spleef-Schaufel") }
         meta { isUnbreakable = true }
 
-        val efficiency = SpleefConfig.getConfig().gameplay.shovelEfficiencyLevel
+        val efficiency = SpleefConfig.getConfig().spleef.shovelEfficiencyLevel
         if (efficiency > 0) {
             addUnsafeEnchantment(Enchantment.EFFICIENCY, efficiency)
         }
@@ -53,11 +53,14 @@ object SpleefKit {
         }
     }
 
-    fun equip(player: Player, team: SpleefTeam?) {
+    fun equip(player: Player, team: SpleefTeam?, variant: SpleefVariant) {
         val inventory = player.inventory
         inventory.clear()
-        inventory.setItem(0, createShovel())
         inventory.heldItemSlot = 0
+
+        if (variant == SpleefVariant.SPLEEF) {
+            inventory.setItem(0, createShovel())
+        }
 
         if (team != null) {
             inventory.setHelmet(createTeamArmor(Material.LEATHER_HELMET, team))
@@ -66,13 +69,13 @@ object SpleefKit {
     }
 
     fun grantSnowballs(player: Player) {
-        val gameplay = SpleefConfig.getConfig().gameplay
+        val spleef = SpleefConfig.getConfig().spleef
         val held = player.inventory.contents
             .filterNotNull()
             .filter { it.persistentDataContainer.has(snowballKey) }
             .sumOf { it.amount }
 
-        val amount = minOf(gameplay.snowballsPerBlock, gameplay.maxSnowballs - held)
+        val amount = minOf(spleef.snowballsPerBlock, spleef.maxSnowballs - held)
         if (amount <= 0) return
 
         player.inventory.addItem(createSnowballs(amount))

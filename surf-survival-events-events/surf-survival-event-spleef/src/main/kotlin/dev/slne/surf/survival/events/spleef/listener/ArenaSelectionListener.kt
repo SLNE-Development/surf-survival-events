@@ -21,7 +21,7 @@ object ArenaSelectionListener : Listener {
         if (event.action != Action.LEFT_CLICK_BLOCK) return
 
         val player = event.player
-        if (!ArenaSelection.isActive(player.uniqueId)) return
+        val variant = ArenaSelection.targetOf(player.uniqueId) ?: return
 
         event.cancel()
         val block = event.clickedBlock ?: return
@@ -59,9 +59,7 @@ object ArenaSelectionListener : Listener {
             pos2.x, world.maxHeight.toDouble(), pos2.z
         )
 
-        SpleefConfig.edit {
-            arena = box
-        }
+        SpleefConfig.editArena(variant) { it.copy(area = box) }
 
         ArenaSelectionFeedback.playAreaSaved(player)
 
@@ -70,7 +68,7 @@ object ArenaSelectionListener : Listener {
 
         player.sendText {
             appendSuccessPrefix()
-            success("Arena zwischen")
+            success("${variant.displayName}-Arena zwischen")
             appendSpace()
             variableValue(pos1.readableString(true))
             appendSpace()

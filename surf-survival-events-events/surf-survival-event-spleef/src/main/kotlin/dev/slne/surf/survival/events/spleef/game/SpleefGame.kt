@@ -48,6 +48,7 @@ class SpleefGame : GameHandler {
         world.setGameRule(GameRules.IMMEDIATE_RESPAWN, true)
         world.setGameRule(GameRules.ADVANCE_WEATHER, false)
         world.setGameRule(GameRules.ADVANCE_TIME, false)
+        world.setGameRule(GameRules.RANDOM_TICK_SPEED, 0)
 
         world.difficulty = Difficulty.EASY
         world.time = 6000L

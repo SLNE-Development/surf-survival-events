@@ -15,7 +15,7 @@ fun CommandAPICommand.reloadCommand() = subcommand("reload") {
 
         sender.sendText {
             appendSuccessPrefix()
-            success("Die Spleef-Konfiguration wurde neu geladen.")
+            success("Die Frostfall-Konfiguration wurde neu geladen.")
         }
     }
 }

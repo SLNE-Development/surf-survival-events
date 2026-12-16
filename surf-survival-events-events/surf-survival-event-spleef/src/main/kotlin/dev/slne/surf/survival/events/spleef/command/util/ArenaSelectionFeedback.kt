@@ -5,6 +5,7 @@ import dev.slne.surf.api.core.messages.adventure.buildText
 import dev.slne.surf.api.core.messages.adventure.playSound
 import dev.slne.surf.api.core.util.runAtFixedRate
 import dev.slne.surf.survival.events.spleef.plugin
+import dev.slne.surf.survival.events.spleef.service.SpleefVariant
 import kotlinx.coroutines.Job
 import org.bukkit.Sound
 import org.bukkit.entity.Player
@@ -15,11 +16,11 @@ import kotlin.time.Duration.Companion.seconds
 object ArenaSelectionFeedback {
     private val actionBarJobs = ConcurrentHashMap<UUID, Job>()
 
-    fun startActionBar(player: Player) {
+    fun startActionBar(player: Player, variant: SpleefVariant) {
         actionBarJobs.put(player.uniqueId, plugin.scope.runAtFixedRate(1.seconds) {
             player.sendActionBar(
                 buildText {
-                    success("Arena-Modus aktiv: Ecken per Linksklick setzen")
+                    success("Arena-Modus aktiv (${variant.displayName}): Ecken per Linksklick setzen")
                 }
             )
         })?.cancel()

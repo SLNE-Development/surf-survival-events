@@ -10,10 +10,11 @@ import dev.slne.surf.api.core.messages.adventure.sendText
 import dev.slne.surf.survival.events.spleef.command.util.readableHeight
 import dev.slne.surf.survival.events.spleef.command.util.requireSpleefWorld
 import dev.slne.surf.survival.events.spleef.config.SpleefConfig
+import dev.slne.surf.survival.events.spleef.service.SpleefVariant
 import dev.slne.surf.survival.events.spleef.utils.PermissionList
 import org.bukkit.command.CommandSender
 
-fun CommandAPICommand.deathHeightCommand() = subcommand("death-height") {
+fun CommandAPICommand.deathHeightCommand(variant: SpleefVariant) = subcommand("death-height") {
     withPermission(PermissionList.COMMAND_COMMUNITY_MANAGER)
 
     subcommand("set") {
@@ -21,46 +22,46 @@ fun CommandAPICommand.deathHeightCommand() = subcommand("death-height") {
 
         anyExecutor { sender, args ->
             val y: Double by args
-            enableDeathHeight(sender, y)
+            enableDeathHeight(sender, variant, y)
         }
     }
 
     subcommand("here") {
         playerExecutor { player, _ ->
             if (!player.requireSpleefWorld()) return@playerExecutor
-            enableDeathHeight(player, player.location.blockY.toDouble())
+            enableDeathHeight(player, variant, player.location.blockY.toDouble())
         }
     }
 
     subcommand("off") {
         anyExecutor { sender, _ ->
-            SpleefConfig.edit {
-                gameplay = gameplay.copy(deathHeightEnabled = false)
-            }
+            SpleefConfig.editArena(variant) { it.copy(deathHeightEnabled = false) }
 
             sender.sendText {
                 appendSuccessPrefix()
-                success("Die Todeshöhe ist jetzt ausgeschaltet.")
+                success("Die Todeshöhe für")
+                appendSpace()
+                variableValue(variant.displayName)
+                appendSpace()
+                success("ist jetzt ausgeschaltet.")
             }
         }
     }
 }
 
-private fun enableDeathHeight(sender: CommandSender, y: Double) {
-    SpleefConfig.edit {
-        gameplay = gameplay.copy(deathHeightEnabled = true, deathHeight = y)
-    }
+private fun enableDeathHeight(sender: CommandSender, variant: SpleefVariant, y: Double) {
+    SpleefConfig.editArena(variant) { it.copy(deathHeightEnabled = true, deathHeight = y) }
 
     sender.sendText {
         appendSuccessPrefix()
-        success("Todeshöhe gesetzt: Wer unter Y")
+        success("${variant.displayName}-Todeshöhe gesetzt: Wer unter Y")
         appendSpace()
         variableValue(readableHeight(y))
         appendSpace()
         success("fällt, scheidet aus.")
     }
 
-    val spawnsBelow = SpleefConfig.getConfig().spawns.count { it.y < y }
+    val spawnsBelow = SpleefConfig.getConfig().arenaOf(variant).spawns.count { it.y < y }
     if (spawnsBelow == 0) return
 
     sender.sendText {
@@ -69,6 +70,6 @@ private fun enableDeathHeight(sender: CommandSender, y: Double) {
         appendSpace()
         variableValue(spawnsBelow.toString())
         appendSpace()
-        error("Spawnpunkt(e) liegen unter der Todeshöhe. Spieler dort scheiden direkt nach dem Start aus.")
+        error("feste(r) Spawnpunkt(e) liegen unter der Todeshöhe und werden beim Rundenstart übersprungen.")
     }
 }
