@@ -70,11 +70,11 @@ object SpleefArena {
 
     fun generation(): Long = generation.get()
 
-    suspend fun restore() {
+    suspend fun restore(): Int {
         generation.incrementAndGet()
 
         val pending = brokenBlocks.keys.mapNotNull { key -> brokenBlocks.remove(key)?.let { key to it } }
-        if (pending.isEmpty()) return
+        if (pending.isEmpty()) return 0
 
         coroutineScope {
             pending
@@ -89,6 +89,8 @@ object SpleefArena {
                     }
                 }
         }
+
+        return pending.size
     }
 
     private class MaterialCache {

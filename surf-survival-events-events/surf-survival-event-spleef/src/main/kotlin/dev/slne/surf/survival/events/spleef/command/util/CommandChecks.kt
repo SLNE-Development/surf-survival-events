@@ -3,6 +3,7 @@ package dev.slne.surf.survival.events.spleef.command.util
 import dev.slne.surf.api.core.messages.adventure.sendText
 import dev.slne.surf.survival.events.base.service.GameService
 import dev.slne.surf.survival.events.base.util.GamePosition
+import dev.slne.surf.survival.events.spleef.command.ROOT_COMMAND
 import dev.slne.surf.survival.events.spleef.game.SpleefGame
 import dev.slne.surf.survival.events.spleef.service.SpleefArena
 import org.bukkit.command.CommandSender
@@ -28,7 +29,7 @@ fun Player.requireSpleefWorld(): Boolean {
         appendSpace()
         variableValue(SpleefArena.worldName())
         appendSpace()
-        error("stehen.")
+        error("stehen. Mit /$ROOT_COMMAND tp kommst du hin.")
     }
     return false
 }

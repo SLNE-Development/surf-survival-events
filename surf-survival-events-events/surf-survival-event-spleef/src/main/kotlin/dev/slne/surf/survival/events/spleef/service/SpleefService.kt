@@ -89,6 +89,11 @@ object SpleefService {
 
     fun isAlive(uuid: UUID): Boolean = lock.withLock { uuid in alive }
 
+    fun isRoundInProgress(): Boolean {
+        val current = state
+        return current == SpleefState.PREPARING || current == SpleefState.COUNTDOWN || current == SpleefState.RUNNING
+    }
+
     fun isAliveInRunningRound(uuid: UUID): Boolean {
         if (state != SpleefState.RUNNING) return false
         return lock.withLock { state == SpleefState.RUNNING && uuid in alive }
@@ -157,7 +162,7 @@ object SpleefService {
 
     fun validateConfig() {
         check(isSpectatorSpawnSet()) {
-            "Der Zuschauer-Spawn ist nicht gesetzt (/$ROOT_COMMAND set-spectator-spawn)."
+            "Der Zuschauer-Spawn ist nicht gesetzt. Geh mit /$ROOT_COMMAND tp in die Event-Welt und setze ihn mit /$ROOT_COMMAND set-spectator-spawn."
         }
         check(SpleefVariant.entries.any(::isReady)) {
             "Weder Spleef noch Brittle Ice ist fertig eingerichtet (/$ROOT_COMMAND status)."
