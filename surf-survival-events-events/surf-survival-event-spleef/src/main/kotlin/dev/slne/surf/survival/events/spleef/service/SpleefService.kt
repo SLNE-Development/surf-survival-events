@@ -234,14 +234,22 @@ object SpleefService {
         }
     }
 
-    fun teamCount(): Int = SpleefConfig.getConfig().gameplay.teamCount.coerceIn(2, SpleefTeam.entries.size)
+    const val MIN_TEAM_COUNT = 2
+
+    fun maxTeamCount(): Int = SpleefTeam.entries.size
+
+    fun defaultTeamCount(): Int = SpleefConfig.getConfig().gameplay.teamCount.coerceIn(MIN_TEAM_COUNT, maxTeamCount())
 
     context(context: GameContext)
-    fun startRound(roundVariant: SpleefVariant, roundMode: SpleefMode): StartRoundResult {
+    fun startRound(
+        roundVariant: SpleefVariant,
+        roundMode: SpleefMode,
+        requestedTeamCount: Int = defaultTeamCount()
+    ): StartRoundResult {
         if (!isReady(roundVariant)) return StartRoundResult.CONFIG_INCOMPLETE
 
         val candidates = context.participantPlayers.mapNotNull(Bukkit::getPlayer)
-        val teamCount = teamCount()
+        val teamCount = requestedTeamCount.coerceIn(MIN_TEAM_COUNT, maxTeamCount())
 
         val (round, participants, teamAssignment) = lock.withLock {
             if (state != SpleefState.IDLE && state != SpleefState.FINISHED) {

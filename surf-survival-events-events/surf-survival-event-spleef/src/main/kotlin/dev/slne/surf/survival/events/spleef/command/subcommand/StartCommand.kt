@@ -2,7 +2,7 @@ package dev.slne.surf.survival.events.spleef.command.subcommand
 
 import dev.jorel.commandapi.CommandAPICommand
 import dev.jorel.commandapi.kotlindsl.anyExecutor
-import dev.jorel.commandapi.kotlindsl.multiLiteralArgument
+import dev.jorel.commandapi.kotlindsl.integerArgument
 import dev.jorel.commandapi.kotlindsl.subcommand
 import dev.slne.surf.api.core.messages.adventure.sendText
 import dev.slne.surf.survival.events.base.service.GameService
@@ -14,55 +14,84 @@ import dev.slne.surf.survival.events.spleef.service.SpleefService
 import dev.slne.surf.survival.events.spleef.service.SpleefVariant
 import dev.slne.surf.survival.events.spleef.service.StartRoundResult
 import dev.slne.surf.survival.events.spleef.utils.PermissionList
+import org.bukkit.command.CommandSender
 
 fun CommandAPICommand.startCommand(variant: SpleefVariant) = subcommand("start") {
     withPermission(PermissionList.COMMAND_COMMUNITY_MANAGER)
-    multiLiteralArgument("mode", "solo", "teams", optional = true)
 
-    anyExecutor { sender, args ->
-        if (!sender.requireActiveSpleef()) return@anyExecutor
+    anyExecutor { sender, _ ->
+        startRound(sender, variant, SpleefMode.SOLO, SpleefService.defaultTeamCount())
+    }
 
-        val mode = if (args["mode"] == "teams") SpleefMode.TEAMS else SpleefMode.SOLO
+    subcommand("solo") {
+        anyExecutor { sender, _ ->
+            startRound(sender, variant, SpleefMode.SOLO, SpleefService.defaultTeamCount())
+        }
+    }
 
-        val result = GameService.withGameContext(SpleefGame.KEY) {
-            SpleefService.startRound(variant, mode)
+    subcommand("teams") {
+        integerArgument("count", min = SpleefService.MIN_TEAM_COUNT, max = SpleefService.maxTeamCount(), optional = true)
+
+        anyExecutor { sender, args ->
+            val teamCount = args["count"] as? Int ?: SpleefService.defaultTeamCount()
+            startRound(sender, variant, SpleefMode.TEAMS, teamCount)
+        }
+    }
+}
+
+private fun startRound(sender: CommandSender, variant: SpleefVariant, mode: SpleefMode, teamCount: Int) {
+    if (!sender.requireActiveSpleef()) return
+
+    val result = GameService.withGameContext(SpleefGame.KEY) {
+        SpleefService.startRound(variant, mode, teamCount)
+    }
+
+    when (result) {
+        StartRoundResult.STARTED -> sender.sendText {
+            appendSuccessPrefix()
+            success("Die")
+            appendSpace()
+            variableValue(variant.displayName)
+            appendSpace()
+            if (mode == SpleefMode.TEAMS) {
+                success("Team-Runde mit")
+                appendSpace()
+                variableValue(teamCount.toString())
+                appendSpace()
+                success("Teams wird vorbereitet...")
+            } else {
+                success("Runde wird vorbereitet...")
+            }
         }
 
-        when (result) {
-            StartRoundResult.STARTED -> sender.sendText {
-                appendSuccessPrefix()
-                success("Die")
-                appendSpace()
-                variableValue(variant.displayName)
-                appendSpace()
-                success(if (mode == SpleefMode.TEAMS) "Team-Runde wird vorbereitet..." else "Runde wird vorbereitet...")
-            }
+        StartRoundResult.ALREADY_RUNNING -> sender.sendText {
+            appendErrorPrefix()
+            error("Es läuft bereits eine Runde. Brich sie mit /$ROOT_COMMAND stop ab.")
+        }
 
-            StartRoundResult.ALREADY_RUNNING -> sender.sendText {
-                appendErrorPrefix()
-                error("Es läuft bereits eine Runde. Brich sie mit /$ROOT_COMMAND stop ab.")
-            }
+        StartRoundResult.CONFIG_INCOMPLETE -> sender.sendText {
+            appendErrorPrefix()
+            variableValue(variant.displayName)
+            appendSpace()
+            error("ist noch nicht fertig eingerichtet. Siehe /$ROOT_COMMAND status.")
+        }
 
-            StartRoundResult.CONFIG_INCOMPLETE -> sender.sendText {
-                appendErrorPrefix()
-                variableValue(variant.displayName)
-                appendSpace()
-                error("ist noch nicht fertig eingerichtet. Siehe /$ROOT_COMMAND status.")
-            }
+        StartRoundResult.NO_PLAYERS -> sender.sendText {
+            appendErrorPrefix()
+            error("Es sind keine Spieler im Event.")
+        }
 
-            StartRoundResult.NO_PLAYERS -> sender.sendText {
-                appendErrorPrefix()
-                error("Es sind keine Spieler im Event.")
-            }
-
-            StartRoundResult.NOT_ENOUGH_PLAYERS_FOR_TEAMS -> sender.sendText {
-                appendErrorPrefix()
-                error("Für eine Team-Runde braucht es mindestens")
-                appendSpace()
-                variableValue(SpleefService.teamCount().toString())
-                appendSpace()
-                error("Spieler.")
-            }
+        StartRoundResult.NOT_ENOUGH_PLAYERS_FOR_TEAMS -> sender.sendText {
+            appendErrorPrefix()
+            error("Für eine Runde mit")
+            appendSpace()
+            variableValue(teamCount.toString())
+            appendSpace()
+            error("Teams braucht es mindestens")
+            appendSpace()
+            variableValue(teamCount.toString())
+            appendSpace()
+            error("Spieler.")
         }
     }
 }

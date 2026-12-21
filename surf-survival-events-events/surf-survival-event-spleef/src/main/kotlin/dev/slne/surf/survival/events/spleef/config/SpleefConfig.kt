@@ -47,7 +47,7 @@ data class SpleefConfig(
         @PositiveNumber
         var startCountdownSeconds: Int = 5,
 
-        @param:Comment("Anzahl der Teams bei Team-Runden (2 bis 4). Die Spieler werden zufällig und gleichmäßig verteilt.")
+        @param:Comment("Standard-Anzahl der Teams (2 bis 4), wenn bei /frostfall <modus> start teams keine Zahl angegeben wird. Die Spieler werden zufällig und gleichmäßig verteilt.")
         @PositiveNumber
         var teamCount: Int = 2,
 
