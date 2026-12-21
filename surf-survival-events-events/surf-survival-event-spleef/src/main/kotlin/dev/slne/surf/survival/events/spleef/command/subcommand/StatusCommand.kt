@@ -101,6 +101,15 @@ fun CommandAPICommand.statusCommand() = subcommand("status") {
                 } else {
                     info("aus")
                 }
+
+                if (configVariant == SpleefVariant.BRITTLE_ICE) {
+                    appendNewline()
+                    spacer("- ")
+                    variableValue("Zerfallszeit")
+                    spacer(":")
+                    appendSpace()
+                    info("${SpleefConfig.getConfig().brittleIce.decayDelayMillis} ms")
+                }
             }
         }
     }

@@ -12,4 +12,8 @@ fun CommandAPICommand.variantCommand(variant: SpleefVariant) = subcommand(varian
     arenaCommand(variant)
     spawnCommand(variant)
     deathHeightCommand(variant)
+
+    if (variant == SpleefVariant.BRITTLE_ICE) {
+        decayDelayCommand()
+    }
 }
