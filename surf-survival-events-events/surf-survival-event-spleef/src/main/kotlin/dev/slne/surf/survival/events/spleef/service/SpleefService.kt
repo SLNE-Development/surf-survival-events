@@ -13,6 +13,7 @@ import dev.slne.surf.survival.events.spleef.command.ROOT_COMMAND
 import dev.slne.surf.survival.events.spleef.config.SpleefConfig
 import dev.slne.surf.survival.events.spleef.messaging.SpleefMessenger
 import dev.slne.surf.survival.events.spleef.plugin
+import dev.slne.surf.survival.events.spleef.utils.isFolia
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -77,7 +78,7 @@ object SpleefService {
         val teamAssignment: Map<UUID, SpleefTeam>
     )
 
-    private class CountdownStart(val dropped: List<UUID>, val roster: Set<UUID>)
+    private class CountdownStart(val dropped: List<UUID>, val roster: Set<UUID>, val teamCount: Int)
 
     private class RoundEnd(val round: Int, val result: RoundResult, val members: List<UUID>, val survivors: List<UUID>)
 
@@ -239,7 +240,9 @@ object SpleefService {
         val pendingPlayers = previousGameModes.keys.mapNotNull(Bukkit::getPlayer)
 
         if (disabling) {
-            pendingPlayers.filter { Bukkit.isOwnedByCurrentRegion(it) }.forEach(::resetPlayer)
+            if (!isFolia) {
+                pendingPlayers.filter { Bukkit.isOwnedByCurrentRegion(it) }.forEach(::resetPlayer)
+            }
             return
         }
 
@@ -397,8 +400,16 @@ object SpleefService {
             val countdownStart = beginCountdown(round) ?: return
             releaseUnprepared(countdownStart.dropped)
 
-            if (countdownStart.roster.isEmpty()) {
-                stopRound("Niemand konnte in die Arena gebracht werden.", round)
+            val abortReason = when {
+                countdownStart.roster.isEmpty() -> "Niemand konnte in die Arena gebracht werden."
+                roundMode == SpleefMode.SOLO && participants.size > 1 && countdownStart.roster.size < 2 ->
+                    "Nur ein Spieler ist in der Arena angekommen."
+                roundMode == SpleefMode.TEAMS && countdownStart.teamCount < 2 ->
+                    "Nur ein Team ist in der Arena angekommen."
+                else -> null
+            }
+            if (abortReason != null) {
+                stopRound(abortReason, round)
                 return
             }
 
@@ -510,7 +521,7 @@ object SpleefService {
         prepared.clear()
         startingPlayerCount = alive.size
         state = SpleefState.COUNTDOWN
-        CountdownStart(dropped, roster.toSet())
+        CountdownStart(dropped, roster.toSet(), roster.mapNotNull { teams[it] }.toSet().size)
     }
 
     context(context: GameContext)

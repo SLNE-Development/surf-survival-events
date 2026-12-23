@@ -112,8 +112,10 @@ class SpleefGame : GameHandler {
         closeSpleefSidebar()
         SpleefService.onSessionStopped()
 
-        context.onlineEventPlayers.forEach { player ->
-            GameService.teleportToServerLobby(player)
+        if (plugin.isEnabled) {
+            context.onlineEventPlayers.forEach { player ->
+                GameService.teleportToServerLobby(player)
+            }
         }
 
         plugin.logger.info("Spleef stopped because of $reason")

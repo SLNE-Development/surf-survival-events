@@ -6,6 +6,7 @@ import dev.slne.surf.survival.events.base.game.GameWorldService
 import dev.slne.surf.survival.events.spleef.config.SpleefConfig
 import dev.slne.surf.survival.events.spleef.game.SpleefGame
 import dev.slne.surf.survival.events.spleef.plugin
+import dev.slne.surf.survival.events.spleef.utils.isFolia
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
@@ -27,16 +28,19 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.coroutines.cancellation.CancellationException
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 object SpleefArena {
 
     private const val STORE_FILE_NAME = "broken-blocks.txt"
     private val SAVE_DELAY = 2.seconds
+    private val RESTORED_RETENTION = 15.minutes
 
     private val worldKey by lazy { GameWorldService.worldKeyFor(SpleefGame.KEY) }
 
     private val brokenBlocks = ConcurrentHashMap<TrackedBlock, BlockData>()
+    private val recentlyRestored = ConcurrentHashMap<TrackedBlock, RestoredBlock>()
     private val generation = AtomicLong()
     private val saveScheduled = AtomicBoolean()
     private val storeLock = Any()
@@ -117,11 +121,13 @@ object SpleefArena {
         }
 
         scheduleSave()
+        schedulePrune()
         return restored.get()
     }
 
     fun restoreOwnedRegionsNow(): Int {
         generation.incrementAndGet()
+        if (isFolia) return 0
 
         val world = Bukkit.getWorld(worldKey) ?: return 0
         val owned = brokenBlocks.entries
@@ -136,7 +142,10 @@ object SpleefArena {
         try {
             blocks.forEach { (block, data) ->
                 world.getBlockAt(block.x, block.y, block.z).setBlockData(data, false)
-                if (brokenBlocks.remove(block, data)) restored++
+                if (brokenBlocks.remove(block, data)) {
+                    recentlyRestored[block] = RestoredBlock(data, System.currentTimeMillis())
+                    restored++
+                }
             }
         } catch (e: Throwable) {
             if (e is CancellationException) throw e
@@ -178,7 +187,14 @@ object SpleefArena {
             saveScheduled.set(false)
 
             val file = storeFile()
-            val lines = brokenBlocks.entries.map { (block, data) -> "${block.x} ${block.y} ${block.z} ${data.asString}" }
+            val cutoff = System.currentTimeMillis() - RESTORED_RETENTION.inWholeMilliseconds
+            recentlyRestored.entries.removeIf { it.value.restoredAt < cutoff }
+
+            val broken = brokenBlocks.entries.map { it.key to it.value }
+            val restored = recentlyRestored.entries
+                .filter { !brokenBlocks.containsKey(it.key) }
+                .map { it.key to it.value.data }
+            val lines = (broken + restored).map { (block, data) -> "${block.x} ${block.y} ${block.z} ${data.asString}" }
 
             try {
                 if (lines.isEmpty()) {
@@ -207,6 +223,15 @@ object SpleefArena {
         }.onFailure { saveScheduled.set(false) }
     }
 
+    private fun schedulePrune() {
+        runCatching {
+            plugin.launch(Dispatchers.IO) {
+                delay(RESTORED_RETENTION + SAVE_DELAY)
+                save()
+            }
+        }.onFailure { plugin.componentLogger.warn("Could not schedule pruning of restored spleef arena blocks.", it) }
+    }
+
     private fun storeFile(): Path = plugin.dataFolder.toPath().resolve(STORE_FILE_NAME)
 
     private class ResolvedMaterials(val materials: Set<Material>, val unknown: List<String>)
@@ -231,6 +256,8 @@ object SpleefArena {
             return resolved
         }
     }
+
+    private class RestoredBlock(val data: BlockData, val restoredAt: Long)
 
     private data class TrackedBlock(val x: Int, val y: Int, val z: Int)
 
