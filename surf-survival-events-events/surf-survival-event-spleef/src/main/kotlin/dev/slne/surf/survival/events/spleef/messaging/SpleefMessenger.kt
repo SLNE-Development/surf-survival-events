@@ -248,6 +248,13 @@ object SpleefMessenger {
         }
     }
 
+    fun sendSittingOut(player: Player) {
+        player.sendText {
+            appendErrorPrefix()
+            error("Du konntest nicht rechtzeitig in die Arena gebracht werden und schaust diese Runde zu.")
+        }
+    }
+
     fun broadcastRoundAborted(recipients: Collection<Player>, reason: String? = null) {
         recipients.forEach { viewer ->
             viewer.sendText {

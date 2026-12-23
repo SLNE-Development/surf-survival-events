@@ -21,23 +21,35 @@ fun CommandAPICommand.resetArenaCommand() = subcommand("reset-arena") {
             return@anyExecutorSuspend
         }
 
-        val restored = SpleefArena.restore()
+        val restored = SpleefService.restoreArenaSafely()
+        val remaining = SpleefArena.pendingCount()
 
-        if (restored == 0) {
+        if (restored == 0 && remaining == 0) {
             sender.sendText {
                 appendInfoPrefix()
-                info("Es gibt keine kaputten Blöcke zum Zurücksetzen. Nach einem Server-Neustart kennt das Plugin die kaputten Blöcke nicht mehr.")
+                info("Es gibt keine kaputten Blöcke zum Zurücksetzen.")
             }
             return@anyExecutorSuspend
         }
 
-        sender.sendText {
-            appendSuccessPrefix()
-            success("Die Arenen wurden zurückgesetzt:")
-            appendSpace()
-            variableValue(restored.toString())
-            appendSpace()
-            success("Blöcke wiederhergestellt.")
+        if (restored > 0) {
+            sender.sendText {
+                appendSuccessPrefix()
+                success("Die Arenen wurden zurückgesetzt:")
+                appendSpace()
+                variableValue(restored.toString())
+                appendSpace()
+                success("Blöcke wiederhergestellt.")
+            }
+        }
+
+        if (remaining > 0) {
+            sender.sendText {
+                appendErrorPrefix()
+                variableValue(remaining.toString())
+                appendSpace()
+                error("Blöcke konnten nicht zurückgesetzt werden. Lade die Event-Welt mit /$ROOT_COMMAND tp und versuch es dann noch einmal, sonst steht der Grund in der Konsole.")
+            }
         }
     }
 }

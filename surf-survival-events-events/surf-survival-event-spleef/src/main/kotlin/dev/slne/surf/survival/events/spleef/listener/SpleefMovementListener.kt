@@ -24,7 +24,7 @@ object SpleefMovementListener : Listener {
             return
         }
 
-        if (!event.hasChangedBlock()) return
+        if (to.y >= from.y) return
         if (!SpleefService.isAliveInRunningRound(player.uniqueId)) return
 
         val arena = SpleefConfig.getConfig().arenaOf(SpleefService.variant())

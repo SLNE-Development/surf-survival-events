@@ -41,7 +41,15 @@ object SpleefSpawnPicker {
         val world = context.eventWorld
 
         val scanned = FloorScan.of(world, arena.area, arena.spawnEdgeMargin, floorMaterials(variant))?.run().orEmpty()
-        val manual = arena.spawns.map { it.toLocation() }
+
+        val (inside, outside) = arena.spawns.partition { SpleefArena.contains(variant, it.x, it.z) }
+        if (outside.isNotEmpty()) {
+            plugin.componentLogger.warn(
+                "${outside.size} manual ${variant.displayName} spawn(s) lie outside the arena and are skipped."
+            )
+        }
+
+        val manual = inside.map { it.toLocation() }
         val locations = (scanned + manual).filter { !arena.deathHeightEnabled || it.y >= arena.deathHeight }
         if (locations.isEmpty()) return null
 
@@ -49,6 +57,10 @@ object SpleefSpawnPicker {
             val candidates = locations.map { Candidate(it, stripOf(it, arena.area, teamCount)) }
             distribute(candidates, players, teamAssignment, arena.minSpawnDistance)
         }
+    }
+
+    fun spawnsOutsideArena(variant: SpleefVariant): Int {
+        return SpleefConfig.getConfig().arenaOf(variant).spawns.count { !SpleefArena.contains(variant, it.x, it.z) }
     }
 
     private fun floorMaterials(variant: SpleefVariant): Set<Material> = when (variant) {

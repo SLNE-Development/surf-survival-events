@@ -15,6 +15,7 @@ import dev.slne.surf.survival.events.spleef.listener.SpleefDamageListener
 import dev.slne.surf.survival.events.spleef.listener.SpleefMovementListener
 import dev.slne.surf.survival.events.spleef.listener.SpleefRestrictionListener
 import dev.slne.surf.survival.events.spleef.listener.SpleefSnowballListener
+import dev.slne.surf.survival.events.spleef.service.SpleefArena
 import org.bukkit.plugin.java.JavaPlugin
 
 val plugin get() = JavaPlugin.getPlugin(PaperMain::class.java)
@@ -25,6 +26,8 @@ class PaperMain : SuspendingJavaPlugin() {
     }
 
     override suspend fun onEnableAsync() {
+        SpleefArena.load()
+
         frostfallCommand()
         ArenaSelectionListener.register()
         SpleefBlockListener.register()
@@ -43,5 +46,8 @@ class PaperMain : SuspendingJavaPlugin() {
         }
 
         GameRegistry.unregister(SpleefGame.KEY)
+
+        SpleefArena.restoreOwnedRegionsNow()
+        SpleefArena.save()
     }
 }

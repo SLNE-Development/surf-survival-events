@@ -61,6 +61,8 @@ object ArenaSelectionListener : Listener {
 
         SpleefConfig.editArena(variant) { it.copy(area = box) }
 
+        ArenaSelection.disable(player.uniqueId)
+        ArenaSelectionFeedback.stop(player.uniqueId)
         ArenaSelectionFeedback.playAreaSaved(player)
 
         val widthX = abs(pos2.x - pos1.x).toInt() + 1
@@ -82,7 +84,7 @@ object ArenaSelectionListener : Listener {
             appendSpace()
             variableValue("${widthX}x$widthZ")
             appendSpace()
-            info("Blöcke")
+            info("Blöcke. Der Arena-Modus ist jetzt aus.")
         }
     }
 }

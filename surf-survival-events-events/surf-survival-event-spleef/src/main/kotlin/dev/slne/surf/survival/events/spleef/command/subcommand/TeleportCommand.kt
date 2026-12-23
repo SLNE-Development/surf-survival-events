@@ -43,8 +43,16 @@ fun CommandAPICommand.teleportCommand() = subcommand("tp") {
             world.spawnLocation
         }
 
-        withContext(plugin.entityDispatcher(player)) {
+        val arrived = withContext(plugin.entityDispatcher(player)) {
             player.teleportAsync(target).await()
+        }
+
+        if (!arrived) {
+            player.sendText {
+                appendErrorPrefix()
+                error("Der Teleport in die Event-Welt wurde abgelehnt. Versuch es noch einmal.")
+            }
+            return@playerExecutorSuspend
         }
 
         player.sendText {

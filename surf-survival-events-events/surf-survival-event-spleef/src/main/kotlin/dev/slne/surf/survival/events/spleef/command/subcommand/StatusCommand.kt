@@ -8,7 +8,9 @@ import dev.slne.surf.survival.events.base.service.GameService
 import dev.slne.surf.survival.events.spleef.command.util.readableHeight
 import dev.slne.surf.survival.events.spleef.config.SpleefConfig
 import dev.slne.surf.survival.events.spleef.game.SpleefGame
+import dev.slne.surf.survival.events.spleef.service.SpleefArena
 import dev.slne.surf.survival.events.spleef.service.SpleefService
+import dev.slne.surf.survival.events.spleef.service.SpleefSpawnPicker
 import dev.slne.surf.survival.events.spleef.service.SpleefState
 import dev.slne.surf.survival.events.spleef.service.SpleefVariant
 import dev.slne.surf.survival.events.spleef.utils.PermissionList
@@ -68,6 +70,11 @@ fun CommandAPICommand.statusCommand() = subcommand("status") {
             appendSpace()
             if (SpleefService.isSpectatorSpawnSet()) success("OK") else error("NICHT GESETZT")
 
+            appendNewline()
+            info("Kaputte Blöcke:")
+            appendSpace()
+            variableValue(SpleefArena.pendingCount().toString())
+
             SpleefVariant.entries.forEach { configVariant ->
                 appendNewline()
                 info("${configVariant.displayName}:")
@@ -83,13 +90,28 @@ fun CommandAPICommand.statusCommand() = subcommand("status") {
                     if (check.configured) success("OK") else error("NICHT GESETZT")
                 }
 
+                val unknownBlocks = SpleefArena.unknownMaterials(configVariant)
+                if (unknownBlocks.isNotEmpty()) {
+                    appendNewline()
+                    spacer("- ")
+                    variableValue("Unbekannte Blöcke")
+                    spacer(":")
+                    appendSpace()
+                    error("${unknownBlocks.joinToString(", ")} (werden ignoriert, Schreibweise in der config.yml prüfen)")
+                }
+
                 val arena = SpleefConfig.getConfig().arenaOf(configVariant)
+                val spawnsOutside = SpleefSpawnPicker.spawnsOutsideArena(configVariant)
                 appendNewline()
                 spacer("- ")
                 variableValue("Spawns")
                 spacer(":")
                 appendSpace()
                 info("zufällig + ${arena.spawns.size} fest, mind. ${readableHeight(arena.minSpawnDistance)} Blöcke Abstand")
+                if (spawnsOutside > 0) {
+                    appendSpace()
+                    error("($spawnsOutside außerhalb der Arena, werden übersprungen)")
+                }
 
                 appendNewline()
                 spacer("- ")

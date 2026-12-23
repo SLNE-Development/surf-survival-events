@@ -26,6 +26,12 @@ object SpleefDamageListener : Listener {
 
         if (!SpleefService.isAliveInRunningRound(uuid)) {
             event.cancel()
+            if (event.cause == EntityDamageEvent.DamageCause.VOID) {
+                val spleefContext = currentSpleefContext() ?: return
+                context(spleefContext) {
+                    SpleefService.rescueFromVoid(player)
+                }
+            }
             return
         }
 

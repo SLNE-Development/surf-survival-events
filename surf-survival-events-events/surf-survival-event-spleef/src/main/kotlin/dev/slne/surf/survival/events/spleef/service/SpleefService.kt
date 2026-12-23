@@ -15,16 +15,17 @@ import dev.slne.surf.survival.events.spleef.messaging.SpleefMessenger
 import dev.slne.surf.survival.events.spleef.plugin
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.future.await
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.withTimeoutOrNull
 import org.bukkit.Bukkit
 import org.bukkit.GameMode
 import org.bukkit.Location
+import org.bukkit.NamespacedKey
 import org.bukkit.attribute.Attribute
 import org.bukkit.entity.Player
+import org.bukkit.persistence.PersistentDataType
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.locks.ReentrantLock
@@ -36,17 +37,23 @@ object SpleefService {
 
     private val UNSET_POSITION = GamePosition(0.0, 0.0, 0.0)
     private val PREPARE_TIMEOUT = 15.seconds
+    private const val VOID_RESCUE_COOLDOWN_MILLIS = 1000L
+
+    private val previousGameModeKey = NamespacedKey(plugin, "previous_game_mode")
 
     private val lock = ReentrantLock()
 
     @Volatile
     private var state = SpleefState.IDLE
+    private var roundId = 0
     private var roundNumber = 0
     private var roundStartedAt = 0L
+    private var startingPlayerCount = 0
     private var roundJob: Job? = null
     private var lastRound: RoundResult? = null
     private val roster = LinkedHashSet<UUID>()
     private val alive = LinkedHashSet<UUID>()
+    private val prepared = HashSet<UUID>()
     private val eliminations = ArrayList<RoundStanding>()
     private val totals = HashMap<SpleefVariant, HashMap<UUID, OverallStanding>>()
     private val excluded = LinkedHashSet<UUID>()
@@ -57,10 +64,22 @@ object SpleefService {
     private val names = ConcurrentHashMap<UUID, String>()
     private val previousGameModes = ConcurrentHashMap<UUID, GameMode>()
     private val lastAttacks = ConcurrentHashMap<UUID, Attack>()
+    private val lastVoidRescues = ConcurrentHashMap<UUID, Long>()
 
     private data class Attack(val attacker: UUID, val timestamp: Long)
 
     private data class SpawnAssignment(val player: Player, val spawn: Location, val team: SpleefTeam?)
+
+    private data class RoundStart(
+        val round: Int,
+        val displayNumber: Int,
+        val participants: List<Player>,
+        val teamAssignment: Map<UUID, SpleefTeam>
+    )
+
+    private class CountdownStart(val dropped: List<UUID>, val roster: Set<UUID>)
+
+    private class RoundEnd(val round: Int, val result: RoundResult, val members: List<UUID>, val survivors: List<UUID>)
 
     fun state(): SpleefState = state
 
@@ -101,7 +120,7 @@ object SpleefService {
 
     fun isAliveInRound(uuid: UUID, round: Int): Boolean {
         if (state != SpleefState.RUNNING) return false
-        return lock.withLock { state == SpleefState.RUNNING && roundNumber == round && uuid in alive }
+        return lock.withLock { state == SpleefState.RUNNING && roundId == round && uuid in alive }
     }
 
     fun isFrozen(uuid: UUID): Boolean {
@@ -176,9 +195,11 @@ object SpleefService {
             roundJob = null
             state = SpleefState.IDLE
             roundNumber = 0
+            startingPlayerCount = 0
             lastRound = null
             roster.clear()
             alive.clear()
+            prepared.clear()
             eliminations.clear()
             totals.clear()
             excluded.clear()
@@ -189,40 +210,52 @@ object SpleefService {
         }
         previousJob?.cancel()
         lastAttacks.clear()
+        lastVoidRescues.clear()
 
         context.onlineEventPlayers.forEach { sendToWaitingArea(it) }
+        plugin.launch(plugin.globalRegionDispatcher) { restoreArenaSafely() }
     }
 
     suspend fun onSessionStopped() {
-        val (previousJob, members) = lock.withLock {
+        val disabling = !plugin.isEnabled
+
+        val previousJob = lock.withLock {
             val job = roundJob
-            val roundMembers = roster.toList()
             roundJob = null
             state = SpleefState.IDLE
             roster.clear()
             alive.clear()
+            prepared.clear()
             eliminations.clear()
             excluded.clear()
             teams.clear()
             mode = SpleefMode.SOLO
-            job to roundMembers
+            job
         }
         previousJob?.cancel()
         lastAttacks.clear()
+        lastVoidRescues.clear()
 
-        members.mapNotNull(Bukkit::getPlayer).forEach { player ->
-            plugin.launch(plugin.entityDispatcher(player)) {
-                player.inventory.clear()
-                restoreGameMode(player)
-            }
+        val pendingPlayers = previousGameModes.keys.mapNotNull(Bukkit::getPlayer)
+
+        if (disabling) {
+            pendingPlayers.filter { Bukkit.isOwnedByCurrentRegion(it) }.forEach(::resetPlayer)
+            return
         }
-        restoreAllGameModes()
 
-        try {
+        pendingPlayers.forEach { player ->
+            plugin.launch(plugin.entityDispatcher(player)) { resetPlayer(player) }
+        }
+        restoreArenaSafely()
+    }
+
+    suspend fun restoreArenaSafely(): Int {
+        return try {
             SpleefArena.restore()
         } catch (e: Throwable) {
             if (e is CancellationException) throw e
             plugin.componentLogger.error("Failed to restore the spleef arena.", e)
+            0
         }
     }
 
@@ -232,6 +265,16 @@ object SpleefService {
         plugin.launch(plugin.entityDispatcher(player)) {
             player.teleportAsync(location).await()
         }
+    }
+
+    context(context: GameContext)
+    fun rescueFromVoid(player: Player) {
+        val now = System.currentTimeMillis()
+        val previous = lastVoidRescues[player.uniqueId]
+        if (previous != null && now - previous < VOID_RESCUE_COOLDOWN_MILLIS) return
+
+        lastVoidRescues[player.uniqueId] = now
+        sendToWaitingArea(player)
     }
 
     const val MIN_TEAM_COUNT = 2
@@ -251,7 +294,7 @@ object SpleefService {
         val candidates = context.participantPlayers.mapNotNull(Bukkit::getPlayer)
         val teamCount = requestedTeamCount.coerceIn(MIN_TEAM_COUNT, maxTeamCount())
 
-        val (round, participants, teamAssignment) = lock.withLock {
+        val (round, displayNumber, participants, teamAssignment) = lock.withLock {
             if (state != SpleefState.IDLE && state != SpleefState.FINISHED) {
                 return StartRoundResult.ALREADY_RUNNING
             }
@@ -263,11 +306,14 @@ object SpleefService {
             }
 
             state = SpleefState.PREPARING
+            roundId++
             roundNumber++
+            startingPlayerCount = 0
             variant = roundVariant
             mode = roundMode
             roster.clear()
             alive.clear()
+            prepared.clear()
             eliminations.clear()
             teams.clear()
             players.forEachIndexed { index, player ->
@@ -277,7 +323,7 @@ object SpleefService {
                     teams[player.uniqueId] = SpleefTeam.entries[index % teamCount]
                 }
             }
-            Triple(roundNumber, players, teams.toMap())
+            RoundStart(roundId, roundNumber, players, teams.toMap())
         }
 
         lastAttacks.clear()
@@ -287,11 +333,11 @@ object SpleefService {
         }
 
         val job = plugin.launch(plugin.globalRegionDispatcher, CoroutineStart.LAZY) {
-            runRound(round, roundVariant, roundMode, participants, teamAssignment, teamCount)
+            runRound(round, displayNumber, roundVariant, roundMode, participants, teamAssignment, teamCount)
         }
 
         val stillPreparing = lock.withLock {
-            if (roundNumber == round && state == SpleefState.PREPARING) {
+            if (roundId == round && state == SpleefState.PREPARING) {
                 roundJob = job
                 true
             } else {
@@ -306,6 +352,7 @@ object SpleefService {
 
     context(context: GameContext)
     private suspend fun assignSpawns(
+        round: Int,
         roundVariant: SpleefVariant,
         participants: List<Player>,
         teamAssignment: Map<UUID, SpleefTeam>,
@@ -315,7 +362,7 @@ object SpleefService {
 
         if (plan == null) {
             plugin.componentLogger.warn("No spawn spot found in the ${roundVariant.displayName} arena, aborting the round.")
-            stopRound("In der ${roundVariant.displayName}-Arena wurde kein Platz zum Spawnen gefunden.")
+            stopRound("In der ${roundVariant.displayName}-Arena wurde kein Platz zum Spawnen gefunden.", round)
             return null
         }
 
@@ -334,6 +381,7 @@ object SpleefService {
     context(context: GameContext)
     private suspend fun runRound(
         round: Int,
+        displayNumber: Int,
         roundVariant: SpleefVariant,
         roundMode: SpleefMode,
         participants: List<Player>,
@@ -343,25 +391,21 @@ object SpleefService {
         try {
             SpleefArena.restore()
 
-            val assignments = assignSpawns(roundVariant, participants, teamAssignment, teamCount) ?: return
+            val assignments = assignSpawns(round, roundVariant, participants, teamAssignment, teamCount) ?: return
+            preparePlayers(round, assignments, roundVariant)
 
-            withTimeoutOrNull(PREPARE_TIMEOUT) {
-                coroutineScope {
-                    assignments
-                        .filter { it.player.isOnline }
-                        .forEach { assignment ->
-                            launch(plugin.entityDispatcher(assignment.player)) {
-                                preparePlayer(assignment.player, assignment.spawn, assignment.team, roundVariant)
-                            }
-                        }
-                }
+            val countdownStart = beginCountdown(round) ?: return
+            releaseUnprepared(countdownStart.dropped)
+
+            if (countdownStart.roster.isEmpty()) {
+                stopRound("Niemand konnte in die Arena gebracht werden.", round)
+                return
             }
 
-            if (!advance(round, SpleefState.PREPARING, SpleefState.COUNTDOWN)) return
-
-            SpleefMessenger.broadcastRoundStart(eventAudience(), round, assignments.size, roundVariant, roundMode)
+            SpleefMessenger.broadcastRoundStart(eventAudience(), displayNumber, countdownStart.roster.size, roundVariant, roundMode)
             if (roundMode == SpleefMode.TEAMS) {
                 val lineup = assignments
+                    .filter { it.player.uniqueId in countdownStart.roster }
                     .mapNotNull { assignment -> assignment.team?.let { it to assignment.player.name } }
                     .groupBy({ it.first }, { it.second })
                     .toSortedMap()
@@ -375,7 +419,7 @@ object SpleefService {
             }
 
             val started = lock.withLock {
-                if (roundNumber != round || state != SpleefState.COUNTDOWN) return@withLock false
+                if (roundId != round || state != SpleefState.COUNTDOWN) return@withLock false
                 state = SpleefState.RUNNING
                 roundStartedAt = System.currentTimeMillis()
                 true
@@ -390,28 +434,104 @@ object SpleefService {
             checkRoundEnd()
         } catch (e: Throwable) {
             if (e is CancellationException) throw e
-            plugin.componentLogger.error("Spleef round $round failed.", e)
+            plugin.componentLogger.error("Spleef round $round failed, aborting it.", e)
+            stopRound("Es ist ein Fehler aufgetreten, Details stehen in der Konsole.", round)
         }
     }
 
-    private suspend fun preparePlayer(player: Player, spawn: Location, team: SpleefTeam?, roundVariant: SpleefVariant) {
-        if (!player.isOnline) return
+    context(context: GameContext)
+    private suspend fun preparePlayers(round: Int, assignments: List<SpawnAssignment>, roundVariant: SpleefVariant) {
+        val jobs = assignments
+            .filter { it.player.isOnline }
+            .map { assignment ->
+                plugin.launch(plugin.entityDispatcher(assignment.player)) {
+                    try {
+                        preparePlayer(round, assignment, roundVariant)
+                    } catch (e: Throwable) {
+                        if (e is CancellationException) throw e
+                        plugin.componentLogger.error("Failed to prepare ${assignment.player.name} for the spleef round.", e)
+                    }
+                }
+            }
 
-        previousGameModes.putIfAbsent(player.uniqueId, player.gameMode)
+        if (withTimeoutOrNull(PREPARE_TIMEOUT) { jobs.joinAll() } == null) {
+            plugin.componentLogger.warn("Not every player was ready for spleef round $round within $PREPARE_TIMEOUT.")
+        }
+    }
+
+    context(context: GameContext)
+    private suspend fun preparePlayer(round: Int, assignment: SpawnAssignment, roundVariant: SpleefVariant) {
+        val player = assignment.player
+        val uuid = player.uniqueId
+        if (!player.isOnline || !isPreparing(round, uuid)) return
+
+        rememberGameMode(player)
         player.gameMode = GameMode.SURVIVAL
-        SpleefKit.equip(player, team, roundVariant)
+        SpleefKit.equip(player, assignment.team, roundVariant)
         player.health = player.getAttribute(Attribute.MAX_HEALTH)?.value ?: 20.0
         player.foodLevel = 20
         player.saturation = 20f
         player.fireTicks = 0
         player.fallDistance = 0f
-        player.teleportAsync(spawn).await()
+
+        val arrived = player.teleportAsync(assignment.spawn).await()
+        if (arrived && markPrepared(round, uuid)) return
+
+        if (!arrived) {
+            plugin.componentLogger.warn("${player.name} could not be teleported into the spleef arena.")
+        }
+        if (!player.isOnline) return
+
+        resetPlayer(player)
+        if (isSpleefEventPlayer(uuid)) {
+            player.teleportAsync(SpleefConfig.getConfig().spectatorSpawn.toLocation()).await()
+        } else {
+            GameService.teleportToServerLobby(player)
+        }
     }
 
-    private fun advance(round: Int, from: SpleefState, to: SpleefState): Boolean = lock.withLock {
-        if (roundNumber != round || state != from) return@withLock false
-        state = to
+    private fun isPreparing(round: Int, uuid: UUID): Boolean = lock.withLock {
+        roundId == round && state == SpleefState.PREPARING && uuid in alive
+    }
+
+    private fun markPrepared(round: Int, uuid: UUID): Boolean = lock.withLock {
+        if (roundId != round || state != SpleefState.PREPARING || uuid !in alive) return@withLock false
+        prepared += uuid
         true
+    }
+
+    private fun beginCountdown(round: Int): CountdownStart? = lock.withLock {
+        if (roundId != round || state != SpleefState.PREPARING) return@withLock null
+
+        val dropped = alive.filter { it !in prepared }
+        alive.removeAll(dropped.toSet())
+        roster.removeAll(dropped.toSet())
+        dropped.forEach(teams::remove)
+        prepared.clear()
+        startingPlayerCount = alive.size
+        state = SpleefState.COUNTDOWN
+        CountdownStart(dropped, roster.toSet())
+    }
+
+    context(context: GameContext)
+    private fun releaseUnprepared(dropped: List<UUID>) {
+        if (dropped.isEmpty()) return
+
+        plugin.componentLogger.warn(
+            "${dropped.joinToString(", ", transform = ::nameOf)} could not be moved into the spleef arena in time and sit this round out."
+        )
+
+        val waitingArea = SpleefConfig.getConfig().spectatorSpawn.toLocation()
+        dropped.filter { GameService.isParticipant(it) }.forEach { uuid ->
+            GameService.setParticipantRole(uuid, ParticipantRole.RESERVE)
+
+            val player = Bukkit.getPlayer(uuid) ?: return@forEach
+            plugin.launch(plugin.entityDispatcher(player)) {
+                resetPlayer(player)
+                player.teleportAsync(waitingArea).await()
+                SpleefMessenger.sendSittingOut(player)
+            }
+        }
     }
 
     context(context: GameContext)
@@ -446,7 +566,7 @@ object SpleefService {
     private suspend fun turnIntoSpectator(player: Player) {
         player.fireTicks = 0
         player.inventory.clear()
-        previousGameModes.putIfAbsent(player.uniqueId, player.gameMode)
+        rememberGameMode(player)
         player.gameMode = GameMode.SPECTATOR
 
         if (!player.isDead) {
@@ -462,6 +582,7 @@ object SpleefService {
         val name = nameOf(uuid)
 
         val wasAlive = lock.withLock {
+            prepared.remove(uuid)
             if (!alive.remove(uuid)) return@withLock false
 
             if (state == SpleefState.RUNNING) {
@@ -479,8 +600,7 @@ object SpleefService {
 
         if (player != null && reason != PlayerRemoveReason.DISCONNECT) {
             plugin.launch(plugin.entityDispatcher(player)) {
-                SpleefKit.removeKitItems(player)
-                restoreGameMode(player)
+                resetPlayer(player)
                 GameService.teleportToServerLobby(player)
             }
         }
@@ -552,11 +672,11 @@ object SpleefService {
     private fun checkRoundEnd() {
         val now = System.currentTimeMillis()
 
-        val (result, members, survivors) = lock.withLock {
+        val roundEnd = lock.withLock {
             if (state != SpleefState.RUNNING) return
 
             val finished = when (mode) {
-                SpleefMode.SOLO -> alive.isEmpty() || (alive.size == 1 && roster.size > 1)
+                SpleefMode.SOLO -> alive.isEmpty() || (alive.size == 1 && startingPlayerCount > 1)
                 SpleefMode.TEAMS -> alive.mapNotNull { teams[it] }.toSet().size <= 1
             }
             if (!finished) return
@@ -590,12 +710,12 @@ object SpleefService {
 
             val roundResult = RoundResult(roundNumber, variant, mode, winner, winningTeam, winners, standings)
             lastRound = roundResult
-            Triple(roundResult, roster.toList(), roundSurvivors)
+            RoundEnd(roundId, roundResult, roster.toList(), roundSurvivors)
         }
 
-        SpleefMessenger.broadcastRoundResult(eventAudience(), result)
-        celebrateWinners(survivors, result.winners)
-        returnToWaitingAreaAfterRound(result.roundNumber, members)
+        SpleefMessenger.broadcastRoundResult(eventAudience(), roundEnd.result)
+        celebrateWinners(roundEnd.survivors, roundEnd.result.winners)
+        returnToWaitingAreaAfterRound(roundEnd.round, roundEnd.members)
     }
 
     private fun celebrateWinners(survivors: List<UUID>, winners: Set<UUID>) {
@@ -624,25 +744,26 @@ object SpleefService {
                     plugin.launch(plugin.entityDispatcher(player)) {
                         if (!isBetweenRounds(round) || !player.isOnline) return@launch
 
-                        player.inventory.clear()
-                        player.fireTicks = 0
-                        restoreGameMode(player)
+                        resetPlayer(player)
                         player.teleportAsync(waitingArea).await()
                     }
                 }
+
+            if (isBetweenRounds(round)) restoreArenaSafely()
         }
     }
 
     private fun isBetweenRounds(round: Int): Boolean = lock.withLock {
-        roundNumber == round && state == SpleefState.FINISHED
+        roundId == round && state == SpleefState.FINISHED
     }
 
     context(context: GameContext)
-    fun stopRound(reason: String? = null): Boolean {
+    fun stopRound(reason: String? = null, round: Int? = null): Boolean {
         val (previousJob, members) = lock.withLock {
             if (state != SpleefState.PREPARING && state != SpleefState.COUNTDOWN && state != SpleefState.RUNNING) {
                 return false
             }
+            if (round != null && roundId != round) return false
 
             val job = roundJob
             val roundMembers = roster.toList()
@@ -651,6 +772,7 @@ object SpleefService {
             roundNumber--
             roster.clear()
             alive.clear()
+            prepared.clear()
             eliminations.clear()
             teams.clear()
             job to roundMembers
@@ -659,19 +781,18 @@ object SpleefService {
         lastAttacks.clear()
 
         val waitingArea = SpleefConfig.getConfig().spectatorSpawn.toLocation()
-        members.forEach { uuid ->
+        members.filter { GameService.isParticipant(it) }.forEach { uuid ->
             GameService.setParticipantRole(uuid, ParticipantRole.RESERVE)
 
             val player = Bukkit.getPlayer(uuid) ?: return@forEach
             plugin.launch(plugin.entityDispatcher(player)) {
-                player.inventory.clear()
-                player.fireTicks = 0
-                restoreGameMode(player)
+                resetPlayer(player)
                 player.teleportAsync(waitingArea).await()
             }
         }
 
         SpleefMessenger.broadcastRoundAborted(eventAudience(), reason)
+        plugin.launch(plugin.globalRegionDispatcher) { restoreArenaSafely() }
         return true
     }
 
@@ -684,16 +805,29 @@ object SpleefService {
         return names[uuid] ?: Bukkit.getOfflinePlayer(uuid).name ?: uuid.toString()
     }
 
+    private fun resetPlayer(player: Player) {
+        SpleefKit.removeKitItems(player)
+        player.fireTicks = 0
+        restoreGameMode(player)
+    }
+
+    private fun rememberGameMode(player: Player) {
+        val original = previousGameModes[player.uniqueId] ?: storedGameMode(player) ?: player.gameMode
+        previousGameModes.putIfAbsent(player.uniqueId, original)
+        player.persistentDataContainer.set(previousGameModeKey, PersistentDataType.STRING, original.name)
+    }
+
     private fun restoreGameMode(player: Player) {
-        val previous = previousGameModes.remove(player.uniqueId) ?: return
+        val stored = storedGameMode(player)
+        player.persistentDataContainer.remove(previousGameModeKey)
+
+        val previous = previousGameModes.remove(player.uniqueId) ?: stored ?: return
         player.gameMode = previous
     }
 
-    private fun restoreAllGameModes() {
-        previousGameModes.keys.toList().forEach { uuid ->
-            val player = Bukkit.getPlayer(uuid) ?: return@forEach
-            plugin.launch(plugin.entityDispatcher(player)) { restoreGameMode(player) }
-        }
+    private fun storedGameMode(player: Player): GameMode? {
+        val name = player.persistentDataContainer.get(previousGameModeKey, PersistentDataType.STRING) ?: return null
+        return runCatching { GameMode.valueOf(name) }.getOrNull()
     }
 
     private fun eventAudience(): List<Player> = currentSpleefContext()?.onlineEventPlayers ?: emptyList()
